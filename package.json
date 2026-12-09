@@ -1,7 +1,7 @@
 {
   "name": "hagiang-booking",
   "version": "1.0.0",
-  "description": "Booking MVP for Ha Giang: homestays and Hanoi\u2013Ha Giang buses",
+  "description": "Booking MVP for Ha Giang: homestays and Hanoi–Ha Giang buses",
   "license": "MIT",
   "type": "module",
   "scripts": {
