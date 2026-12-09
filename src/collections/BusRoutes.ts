@@ -1,0 +1,74 @@
+import type { CollectionConfig } from 'payload'
+import { isStaff, publicRead } from '../lib/access'
+
+export const BusRoutes: CollectionConfig = {
+  slug: 'bus-routes',
+  labels: { singular: 'Tuyến xe', plural: 'Tuyến xe' },
+  admin: {
+    useAsTitle: 'name',
+    group: 'Đối tác & sản phẩm',
+    defaultColumns: ['name', 'operator', 'outboundDeparture', 'active'],
+  },
+  access: { read: publicRead, create: isStaff, update: isStaff, delete: isStaff },
+  fields: [
+    { name: 'name', type: 'text', required: true, admin: { description: 'Ví dụ: Hà Nội ⇄ Hà Giang (cabin đêm)' } },
+    {
+      name: 'operator',
+      type: 'relationship',
+      relationTo: 'providers',
+      required: true,
+      index: true,
+      filterOptions: { type: { equals: 'bus_operator' } },
+    },
+    { name: 'active', type: 'checkbox', defaultValue: true, admin: { position: 'sidebar' } },
+    {
+      type: 'row',
+      fields: [
+        { name: 'origin', type: 'text', required: true, defaultValue: 'Hà Nội' },
+        { name: 'destinationName', type: 'text', required: true, defaultValue: 'Hà Giang' },
+      ],
+    },
+    {
+      type: 'row',
+      fields: [
+        { name: 'outboundDeparture', type: 'text', required: true, admin: { description: 'Giờ đi, HH:mm' } },
+        { name: 'returnDeparture', type: 'text', admin: { description: 'Giờ về, HH:mm' } },
+        { name: 'durationHours', type: 'number', min: 0 },
+      ],
+    },
+    {
+      name: 'cabins',
+      type: 'array',
+      required: true,
+      minRows: 1,
+      labels: { singular: 'Loại cabin', plural: 'Loại cabin' },
+      fields: [
+        {
+          name: 'kind',
+          type: 'select',
+          required: true,
+          options: [
+            { label: 'Cabin đơn', value: 'single' },
+            { label: 'Cabin đôi', value: 'double' },
+            { label: 'Giường nằm', value: 'sleeper' },
+            { label: 'Limousine', value: 'limousine' },
+          ],
+        },
+        { name: 'seatsPerTrip', type: 'number', required: true, min: 1 },
+        { name: 'oneWayPrice', type: 'number', required: true, min: 0, admin: { description: 'VND/người' } },
+        { name: 'roundTripPrice', type: 'number', min: 0, admin: { description: 'VND/người' } },
+      ],
+    },
+    {
+      name: 'pickupPoints',
+      type: 'array',
+      labels: { singular: 'Điểm đón', plural: 'Điểm đón' },
+      fields: [
+        { name: 'province', type: 'text', required: true },
+        { name: 'address', type: 'text', required: true },
+        { name: 'surcharge', type: 'number', min: 0, defaultValue: 0, admin: { description: 'Phụ thu/người/chiều' } },
+      ],
+    },
+    { name: 'notes', type: 'textarea', localized: true },
+  ],
+}

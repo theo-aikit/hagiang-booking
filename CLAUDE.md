@@ -1,0 +1,24 @@
+# Hà Giang Booking: notes for coding agents
+
+Read README.md first. Owner writes in Vietnamese; UI copy is Vietnamese + English.
+
+## Rules
+- Schema changes only through migrations: edit `src/collections/*`, then `pnpm migrate:create <name>`, `pnpm migrate`, `pnpm generate:types`. Never enable DB push against a shared or production DB.
+- Dates for stays and trips are `YYYY-MM-DD` strings in Vietnam time (`src/lib/days.ts`). Never use JS Date local getters for them.
+- Inventory row = one sellable unit-day, keyed by `sku` + `day` (unique). Holding or selling must happen in a single DB transaction that checks `total - held - sold >= qty`.
+- Public visitors never read `bookings`, `deposits`, `commission-statements`, provider `contact` or `commissionPercent`. Public booking creation goes through a custom route, not the REST collection endpoint.
+- Deposits are paid straight to the partner (partner bank fields + VietQR). The platform does not hold money.
+- Demo data: names start with `[Mẫu]`, `isDemo: true`.
+
+## Commands
+`pnpm dev` · `pnpm build` · `pnpm test:int` · `pnpm seed` · `pnpm migrate` · `pnpm generate:types`
+
+## MVP plan (week 1)
+- [x] Day 1: Payload + Next.js + Postgres, full schema, initial migration, seed, R2 storage plugin
+- [ ] Day 2: homestay list + detail pages, per-day price calendar (weekday/weekend/holiday, inventory priceOverride), vi/en routes (`/` and `/en`)
+- [ ] Day 3: bus pages: operator comparison, pickup points, one-way/round trip, seats left per trip
+- [ ] Day 4: cart with multiple lines (several homestays along the loop + bus tickets), `POST /api/book` with transactional hold, booking code, lookup by code + phone, VietQR per partner
+- [ ] Day 5: staff workflow in admin (status changes, staff log), Telegram notification, confirmation email, cron to expire unpaid holds and release inventory, monthly commission statements
+- [ ] Day 6: guide/attraction pages from `posts`, SEO (metadata, sitemap, Open Graph)
+- [ ] Day 7: mobile QA, full end-to-end combo booking (bus + 3 nights), launch on real domain
+Cut order if late: commission statements, then guides, then multi-night multi-homestay carts.

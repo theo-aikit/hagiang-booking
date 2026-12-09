@@ -1,67 +1,59 @@
-# Payload Blank Template
+# Hà Giang Booking
 
-This template comes configured with the bare minimum to get started on anything you need.
+Sàn đặt homestay và xe khách Hà Nội–Hà Giang theo kiểu "gửi yêu cầu, nhân viên xác nhận, khách cọc thẳng cho đối tác qua VietQR".
 
-## Quick start
+Công nghệ: Next.js 16 + Payload CMS 3 (admin và CMS), PostgreSQL, Cloudflare R2 cho ảnh, deploy trên Vercel.
 
-This template can be deployed directly from our Cloud hosting and it will setup MongoDB and cloud S3 object storage for media.
+## Chạy ở máy
 
-## Quick Start - local setup
+```bash
+pnpm install
+docker compose up -d                 # Postgres ở localhost:5432
+cp .env.example .env                 # điền DATABASE_URL và PAYLOAD_SECRET
+pnpm migrate                         # tạo bảng
+SEED_ADMIN_EMAIL=ban@example.com SEED_ADMIN_PASSWORD=matkhau pnpm seed   # dữ liệu mẫu + tài khoản admin
+pnpm dev                             # http://localhost:3000, admin ở /admin
+```
 
-To spin up this template locally, follow these steps:
+Dữ liệu mẫu đều có tên bắt đầu bằng `[Mẫu]` và cờ `isDemo`. Xoá chúng trước khi ra mắt.
 
-### Clone
+## Thay đổi schema
 
-After you click the `Deploy` button above, you'll want to have standalone copy of this repo on your machine. If you've already cloned this repo, skip to [Development](#development).
+Schema chỉ đổi qua migration, kể cả ở máy dev:
 
-### Development
+```bash
+# sửa file trong src/collections
+pnpm migrate:create ten_thay_doi
+pnpm migrate
+pnpm generate:types
+```
 
-1. First [clone the repo](#clone) if you have not done so already
-2. `cd my-project && cp .env.example .env` to copy the example environment variables. You'll need to add the `MONGODB_URL` from your Cloud project to your `.env` if you want to use S3 storage and the MongoDB database that was created for you.
+Trên Vercel, migration chưa chạy sẽ tự chạy khi app khởi động (`prodMigrations`).
 
-3. `pnpm install && pnpm dev` to install dependencies and start the dev server
-4. open `http://localhost:3000` to open the app in your browser
+## Deploy lần đầu
 
-That's it! Changes made in `./src` will be reflected in your app. Follow the on-screen instructions to login and create your first admin user. Then check out [Production](#production) once you're ready to build and serve your app, and [Deployment](#deployment) when you're ready to go live.
+1. **Postgres:** tạo project trên [Neon](https://neon.tech) hoặc Supabase, chọn vùng Singapore. Lấy connection string (có `sslmode=require`).
+2. **R2:** trong Cloudflare tạo bucket, bật R2.dev subdomain hoặc gắn domain riêng (ví dụ `media.tenmien.vn`), tạo API token R2 quyền Object Read & Write.
+3. **Vercel:** Import repo này, thêm biến môi trường như trong `.env.example`:
+   `DATABASE_URL`, `PAYLOAD_SECRET` (`openssl rand -hex 32`), `NEXT_PUBLIC_SITE_URL`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT` (`https://<accountId>.r2.cloudflarestorage.com`), `R2_PUBLIC_URL`.
+4. Deploy. Vào `/admin` để tạo tài khoản admin đầu tiên.
+5. Gói Hobby của Vercel chỉ dành cho dự án phi thương mại; dùng gói Pro khi bắt đầu bán.
 
-#### Docker (Optional)
+## Cấu trúc dữ liệu
 
-If you prefer to use Docker for local development instead of a local MongoDB instance, the provided docker-compose.yml file can be used.
+| Collection | Vai trò |
+| --- | --- |
+| `destinations` | Điểm đến và các khu vực trên vòng cung |
+| `providers` | Đối tác: homestay, nhà xe, thuê xe máy, easy rider; tài khoản nhận cọc, % hoa hồng |
+| `room-types` | Loại phòng, giá ngày thường / cuối tuần / lễ |
+| `bus-routes` | Tuyến xe, loại cabin, giá, điểm đón |
+| `inventory` | Tồn chỗ theo ngày cho mỗi `sku` (`room:<id>`, `bus:<routeId>:<cabin>:<outbound|return>`) |
+| `holidays` | Ngày lễ (giá lễ) |
+| `bookings` | Đơn đặt, nhiều dòng (phòng + vé xe), mã `HG-HT` / `HG-XC` / `HG-CB` |
+| `deposits` | Cọc khách đã chuyển cho đối tác, nhân viên ghi nhận |
+| `commission-statements` | Hoa hồng theo đối tác theo tháng |
+| `cancellation-policies` | Chính sách hủy theo mốc ngày |
+| `posts` | Cẩm nang, điểm đến, lịch trình (song ngữ, có bản nháp) |
+| `media`, `users` | Ảnh và tài khoản nhân viên |
 
-To do so, follow these steps:
-
-- Modify the `MONGODB_URL` in your `.env` file to `mongodb://127.0.0.1/<dbname>`
-- Modify the `docker-compose.yml` file's `MONGODB_URL` to match the above `<dbname>`
-- Run `docker-compose up` to start the database, optionally pass `-d` to run in the background.
-
-## How it works
-
-The Payload config is tailored specifically to the needs of most websites. It is pre-configured in the following ways:
-
-### Collections
-
-See the [Collections](https://payloadcms.com/docs/configuration/collections) docs for details on how to extend this functionality.
-
-- #### Users (Authentication)
-
-  Users are auth-enabled collections that have access to the admin panel.
-
-  For additional help, see the official [Auth Example](https://github.com/payloadcms/payload/tree/3.x/examples/auth) or the [Authentication](https://payloadcms.com/docs/authentication/overview#authentication-overview) docs.
-
-- #### Media
-
-  This is the uploads enabled collection. It features pre-configured sizes, focal point and manual resizing to help you manage your pictures.
-
-### Docker
-
-Alternatively, you can use [Docker](https://www.docker.com) to spin up this template locally. To do so, follow these steps:
-
-1. Follow [steps 1 and 2 from above](#development), the docker-compose file will automatically use the `.env` file in your project root
-1. Next run `docker-compose up`
-1. Follow [steps 4 and 5 from above](#development) to login and create your first admin user
-
-That's it! The Docker instance will help you get up and running quickly while also standardizing the development environment across your teams.
-
-## Questions
-
-If you have any issues or questions, reach out to us on [Discord](https://discord.com/invite/payload) or start a [GitHub discussion](https://github.com/payloadcms/payload/discussions).
+Ngôn ngữ nội dung: `vi` (mặc định) và `en`.

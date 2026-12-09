@@ -67,8 +67,19 @@ export interface Config {
   };
   blocks: {};
   collections: {
-    users: User;
+    bookings: Booking;
+    deposits: Deposit;
+    'commission-statements': CommissionStatement;
+    inventory: Inventory;
+    providers: Provider;
+    'room-types': RoomType;
+    'bus-routes': BusRoute;
+    destinations: Destination;
+    'cancellation-policies': CancellationPolicy;
+    holidays: Holiday;
+    posts: Post;
     media: Media;
+    users: User;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -76,20 +87,31 @@ export interface Config {
   };
   collectionsJoins: {};
   collectionsSelect: {
-    users: UsersSelect<false> | UsersSelect<true>;
+    bookings: BookingsSelect<false> | BookingsSelect<true>;
+    deposits: DepositsSelect<false> | DepositsSelect<true>;
+    'commission-statements': CommissionStatementsSelect<false> | CommissionStatementsSelect<true>;
+    inventory: InventorySelect<false> | InventorySelect<true>;
+    providers: ProvidersSelect<false> | ProvidersSelect<true>;
+    'room-types': RoomTypesSelect<false> | RoomTypesSelect<true>;
+    'bus-routes': BusRoutesSelect<false> | BusRoutesSelect<true>;
+    destinations: DestinationsSelect<false> | DestinationsSelect<true>;
+    'cancellation-policies': CancellationPoliciesSelect<false> | CancellationPoliciesSelect<true>;
+    holidays: HolidaysSelect<false> | HolidaysSelect<true>;
+    posts: PostsSelect<false> | PostsSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
+    users: UsersSelect<false> | UsersSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
     'payload-migrations': PayloadMigrationsSelect<false> | PayloadMigrationsSelect<true>;
   };
   db: {
-    defaultIDType: string;
+    defaultIDType: number;
   };
-  fallbackLocale: null;
+  fallbackLocale: ('false' | 'none' | 'null') | false | null | ('vi' | 'en') | ('vi' | 'en')[];
   globals: {};
   globalsSelect: {};
-  locale: null;
+  locale: 'vi' | 'en';
   widgets: {
     collections: CollectionsWidget;
   };
@@ -119,10 +141,350 @@ export interface UserAuthOperations {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "bookings".
+ */
+export interface Booking {
+  id: number;
+  code?: string | null;
+  status: 'requested' | 'confirmed_by_staff' | 'deposit_pending' | 'deposited' | 'completed' | 'expired' | 'cancelled';
+  holdExpiresAt?: string | null;
+  customerName: string;
+  phone: string;
+  email?: string | null;
+  adults?: number | null;
+  children?: number | null;
+  locale?: ('vi' | 'en') | null;
+  items: {
+    kind: 'room' | 'bus';
+    provider: number | Provider;
+    sku: string;
+    roomType?: (number | null) | RoomType;
+    busRoute?: (number | null) | BusRoute;
+    /**
+     * Nhận phòng / ngày đi, YYYY-MM-DD
+     */
+    startDay: string;
+    /**
+     * Trả phòng, YYYY-MM-DD (phòng)
+     */
+    endDay?: string | null;
+    quantity: number;
+    pickupPoint?: string | null;
+    /**
+     * Mô tả hiển thị cho khách
+     */
+    label?: string | null;
+    subtotal: number;
+    deposit?: number | null;
+    id?: string | null;
+  }[];
+  total: number;
+  depositTotal?: number | null;
+  customerNote?: string | null;
+  staffLog?:
+    | {
+        at?: string | null;
+        note: string;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "providers".
+ */
+export interface Provider {
+  id: number;
+  name: string;
+  type: 'homestay' | 'bus_operator' | 'motorbike' | 'easy_rider';
+  /**
+   * Để trống để tự tạo từ tên
+   */
+  slug: string;
+  active?: boolean | null;
+  /**
+   * Dữ liệu mẫu, không phải đối tác thật
+   */
+  isDemo?: boolean | null;
+  destination: number | Destination;
+  /**
+   * Mã khu vực trong điểm đến, ví dụ dong-van
+   */
+  area?: string | null;
+  shortDescription?: string | null;
+  description?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  images?: (number | Media)[] | null;
+  amenities?:
+    | (
+        | 'wifi'
+        | 'breakfast'
+        | 'hot_water'
+        | 'heater'
+        | 'air_conditioning'
+        | 'parking'
+        | 'motorbike_rental'
+        | 'restaurant'
+        | 'mountain_view'
+        | 'pickup'
+      )[]
+    | null;
+  address?: string | null;
+  /**
+   * Toạ độ để hiển thị bản đồ
+   */
+  geo?: {
+    lat?: number | null;
+    lng?: number | null;
+  };
+  contact?: {
+    ownerName?: string | null;
+    phone?: string | null;
+    zalo?: string | null;
+    email?: string | null;
+  };
+  /**
+   * Khách cọc thẳng vào tài khoản này qua VietQR
+   */
+  bank?: {
+    /**
+     * Mã BIN ngân hàng (VietQR), ví dụ 970436
+     */
+    bankBin?: string | null;
+    accountNumber?: string | null;
+    accountName?: string | null;
+  };
+  depositPercent?: number | null;
+  /**
+   * Mức % do kế hoạch kinh doanh quyết định
+   */
+  commissionPercent?: number | null;
+  cancellationPolicy?: (number | null) | CancellationPolicy;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "destinations".
+ */
+export interface Destination {
+  id: number;
+  name: string;
+  /**
+   * Để trống để tự tạo từ tên
+   */
+  slug: string;
+  summary?: string | null;
+  heroImage?: (number | null) | Media;
+  /**
+   * Các chặng trên vòng cung, ví dụ Quản Bạ, Yên Minh, Đồng Văn
+   */
+  areas?:
+    | {
+        name: string;
+        code: string;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "media".
+ */
+export interface Media {
+  id: number;
+  alt: string;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+  sizes?: {
+    thumb?: {
+      url?: string | null;
+      width?: number | null;
+      height?: number | null;
+      mimeType?: string | null;
+      filesize?: number | null;
+      filename?: string | null;
+    };
+    card?: {
+      url?: string | null;
+      width?: number | null;
+      height?: number | null;
+      mimeType?: string | null;
+      filesize?: number | null;
+      filename?: string | null;
+    };
+    og?: {
+      url?: string | null;
+      width?: number | null;
+      height?: number | null;
+      mimeType?: string | null;
+      filesize?: number | null;
+      filename?: string | null;
+    };
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "cancellation-policies".
+ */
+export interface CancellationPolicy {
+  id: number;
+  name: string;
+  summary?: string | null;
+  /**
+   * Hủy trước ít nhất N ngày thì mất X% tiền đêm đầu (0 = miễn phí)
+   */
+  rules?:
+    | {
+        minDaysBefore: number;
+        feePercent: number;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "room-types".
+ */
+export interface RoomType {
+  id: number;
+  provider: number | Provider;
+  name: string;
+  active?: boolean | null;
+  capacity: number;
+  /**
+   * Số phòng cùng loại
+   */
+  quantity: number;
+  bedType?: string | null;
+  roomKind?: ('private' | 'dorm_bed' | 'bungalow') | null;
+  /**
+   * VND/đêm, CN–T5
+   */
+  weekdayPrice: number;
+  /**
+   * VND/đêm, tối T6–T7
+   */
+  weekendPrice?: number | null;
+  /**
+   * VND/đêm, ngày lễ
+   */
+  holidayPrice?: number | null;
+  /**
+   * Giảm khi đặt trên web, VND/đêm
+   */
+  webDiscount?: number | null;
+  breakfastIncluded?: boolean | null;
+  tags?: string[] | null;
+  images?: (number | Media)[] | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "bus-routes".
+ */
+export interface BusRoute {
+  id: number;
+  /**
+   * Ví dụ: Hà Nội ⇄ Hà Giang (cabin đêm)
+   */
+  name: string;
+  operator: number | Provider;
+  active?: boolean | null;
+  origin: string;
+  destinationName: string;
+  /**
+   * Giờ đi, HH:mm
+   */
+  outboundDeparture: string;
+  /**
+   * Giờ về, HH:mm
+   */
+  returnDeparture?: string | null;
+  durationHours?: number | null;
+  cabins: {
+    kind: 'single' | 'double' | 'sleeper' | 'limousine';
+    seatsPerTrip: number;
+    /**
+     * VND/người
+     */
+    oneWayPrice: number;
+    /**
+     * VND/người
+     */
+    roundTripPrice?: number | null;
+    id?: string | null;
+  }[];
+  pickupPoints?:
+    | {
+        province: string;
+        address: string;
+        /**
+         * Phụ thu/người/chiều
+         */
+        surcharge?: number | null;
+        id?: string | null;
+      }[]
+    | null;
+  notes?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deposits".
+ */
+export interface Deposit {
+  id: number;
+  booking: number | Booking;
+  provider: number | Provider;
+  amount: number;
+  /**
+   * Nội dung/mã giao dịch chuyển khoản
+   */
+  transferReference?: string | null;
+  confirmedAt?: string | null;
+  confirmedBy?: (number | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "users".
  */
 export interface User {
-  id: string;
+  id: number;
+  name?: string | null;
+  role: 'admin' | 'staff';
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -145,29 +507,112 @@ export interface User {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "media".
+ * via the `definition` "commission-statements".
  */
-export interface Media {
-  id: string;
-  alt: string;
+export interface CommissionStatement {
+  id: number;
+  provider: number | Provider;
+  /**
+   * YYYY-MM
+   */
+  month: string;
+  bookingsCount?: number | null;
+  grossAmount?: number | null;
+  commissionPercent?: number | null;
+  commissionAmount?: number | null;
+  status?: ('draft' | 'sent' | 'paid') | null;
+  bookings?: (number | Booking)[] | null;
   updatedAt: string;
   createdAt: string;
-  url?: string | null;
-  thumbnailURL?: string | null;
-  filename?: string | null;
-  mimeType?: string | null;
-  filesize?: number | null;
-  width?: number | null;
-  height?: number | null;
-  focalX?: number | null;
-  focalY?: number | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "inventory".
+ */
+export interface Inventory {
+  id: number;
+  sku: string;
+  day: string;
+  total: number;
+  held: number;
+  sold: number;
+  /**
+   * Ghi đè giá cho ngày này
+   */
+  priceOverride?: number | null;
+  /**
+   * Đóng bán ngày này
+   */
+  closed?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "holidays".
+ */
+export interface Holiday {
+  id: number;
+  /**
+   * YYYY-MM-DD
+   */
+  day: string;
+  name: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "posts".
+ */
+export interface Post {
+  id: number;
+  title: string;
+  /**
+   * Để trống để tự tạo từ tên
+   */
+  slug: string;
+  category: 'guide' | 'attraction' | 'itinerary' | 'food';
+  destination?: (number | null) | Destination;
+  area?: string | null;
+  excerpt?: string | null;
+  cover?: (number | null) | Media;
+  content?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * Toạ độ để hiển thị bản đồ
+   */
+  geo?: {
+    lat?: number | null;
+    lng?: number | null;
+  };
+  seo?: {
+    metaTitle?: string | null;
+    metaDescription?: string | null;
+  };
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
-  id: string;
+  id: number;
   key: string;
   data:
     | {
@@ -184,20 +629,64 @@ export interface PayloadKv {
  * via the `definition` "payload-locked-documents".
  */
 export interface PayloadLockedDocument {
-  id: string;
+  id: number;
   document?:
     | ({
-        relationTo: 'users';
-        value: string | User;
+        relationTo: 'bookings';
+        value: number | Booking;
+      } | null)
+    | ({
+        relationTo: 'deposits';
+        value: number | Deposit;
+      } | null)
+    | ({
+        relationTo: 'commission-statements';
+        value: number | CommissionStatement;
+      } | null)
+    | ({
+        relationTo: 'inventory';
+        value: number | Inventory;
+      } | null)
+    | ({
+        relationTo: 'providers';
+        value: number | Provider;
+      } | null)
+    | ({
+        relationTo: 'room-types';
+        value: number | RoomType;
+      } | null)
+    | ({
+        relationTo: 'bus-routes';
+        value: number | BusRoute;
+      } | null)
+    | ({
+        relationTo: 'destinations';
+        value: number | Destination;
+      } | null)
+    | ({
+        relationTo: 'cancellation-policies';
+        value: number | CancellationPolicy;
+      } | null)
+    | ({
+        relationTo: 'holidays';
+        value: number | Holiday;
+      } | null)
+    | ({
+        relationTo: 'posts';
+        value: number | Post;
       } | null)
     | ({
         relationTo: 'media';
-        value: string | Media;
+        value: number | Media;
+      } | null)
+    | ({
+        relationTo: 'users';
+        value: number | User;
       } | null);
   globalSlug?: string | null;
   user: {
     relationTo: 'users';
-    value: string | User;
+    value: number | User;
   };
   updatedAt: string;
   createdAt: string;
@@ -207,10 +696,10 @@ export interface PayloadLockedDocument {
  * via the `definition` "payload-preferences".
  */
 export interface PayloadPreference {
-  id: string;
+  id: number;
   user: {
     relationTo: 'users';
-    value: string | User;
+    value: number | User;
   };
   key?: string | null;
   value?:
@@ -230,7 +719,7 @@ export interface PayloadPreference {
  * via the `definition` "payload-migrations".
  */
 export interface PayloadMigration {
-  id: string;
+  id: number;
   name?: string | null;
   batch?: number | null;
   updatedAt: string;
@@ -238,26 +727,267 @@ export interface PayloadMigration {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "users_select".
+ * via the `definition` "bookings_select".
  */
-export interface UsersSelect<T extends boolean = true> {
-  updatedAt?: T;
-  createdAt?: T;
+export interface BookingsSelect<T extends boolean = true> {
+  code?: T;
+  status?: T;
+  holdExpiresAt?: T;
+  customerName?: T;
+  phone?: T;
   email?: T;
-  resetPasswordToken?: T;
-  resetPasswordExpiration?: T;
-  salt?: T;
-  hash?: T;
-  resetPasswordRequestedAt?: T;
-  loginAttempts?: T;
-  lockUntil?: T;
-  sessions?:
+  adults?: T;
+  children?: T;
+  locale?: T;
+  items?:
     | T
     | {
+        kind?: T;
+        provider?: T;
+        sku?: T;
+        roomType?: T;
+        busRoute?: T;
+        startDay?: T;
+        endDay?: T;
+        quantity?: T;
+        pickupPoint?: T;
+        label?: T;
+        subtotal?: T;
+        deposit?: T;
         id?: T;
-        createdAt?: T;
-        expiresAt?: T;
       };
+  total?: T;
+  depositTotal?: T;
+  customerNote?: T;
+  staffLog?:
+    | T
+    | {
+        at?: T;
+        note?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "deposits_select".
+ */
+export interface DepositsSelect<T extends boolean = true> {
+  booking?: T;
+  provider?: T;
+  amount?: T;
+  transferReference?: T;
+  confirmedAt?: T;
+  confirmedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "commission-statements_select".
+ */
+export interface CommissionStatementsSelect<T extends boolean = true> {
+  provider?: T;
+  month?: T;
+  bookingsCount?: T;
+  grossAmount?: T;
+  commissionPercent?: T;
+  commissionAmount?: T;
+  status?: T;
+  bookings?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "inventory_select".
+ */
+export interface InventorySelect<T extends boolean = true> {
+  sku?: T;
+  day?: T;
+  total?: T;
+  held?: T;
+  sold?: T;
+  priceOverride?: T;
+  closed?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "providers_select".
+ */
+export interface ProvidersSelect<T extends boolean = true> {
+  name?: T;
+  type?: T;
+  slug?: T;
+  active?: T;
+  isDemo?: T;
+  destination?: T;
+  area?: T;
+  shortDescription?: T;
+  description?: T;
+  images?: T;
+  amenities?: T;
+  address?: T;
+  geo?:
+    | T
+    | {
+        lat?: T;
+        lng?: T;
+      };
+  contact?:
+    | T
+    | {
+        ownerName?: T;
+        phone?: T;
+        zalo?: T;
+        email?: T;
+      };
+  bank?:
+    | T
+    | {
+        bankBin?: T;
+        accountNumber?: T;
+        accountName?: T;
+      };
+  depositPercent?: T;
+  commissionPercent?: T;
+  cancellationPolicy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "room-types_select".
+ */
+export interface RoomTypesSelect<T extends boolean = true> {
+  provider?: T;
+  name?: T;
+  active?: T;
+  capacity?: T;
+  quantity?: T;
+  bedType?: T;
+  roomKind?: T;
+  weekdayPrice?: T;
+  weekendPrice?: T;
+  holidayPrice?: T;
+  webDiscount?: T;
+  breakfastIncluded?: T;
+  tags?: T;
+  images?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "bus-routes_select".
+ */
+export interface BusRoutesSelect<T extends boolean = true> {
+  name?: T;
+  operator?: T;
+  active?: T;
+  origin?: T;
+  destinationName?: T;
+  outboundDeparture?: T;
+  returnDeparture?: T;
+  durationHours?: T;
+  cabins?:
+    | T
+    | {
+        kind?: T;
+        seatsPerTrip?: T;
+        oneWayPrice?: T;
+        roundTripPrice?: T;
+        id?: T;
+      };
+  pickupPoints?:
+    | T
+    | {
+        province?: T;
+        address?: T;
+        surcharge?: T;
+        id?: T;
+      };
+  notes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "destinations_select".
+ */
+export interface DestinationsSelect<T extends boolean = true> {
+  name?: T;
+  slug?: T;
+  summary?: T;
+  heroImage?: T;
+  areas?:
+    | T
+    | {
+        name?: T;
+        code?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "cancellation-policies_select".
+ */
+export interface CancellationPoliciesSelect<T extends boolean = true> {
+  name?: T;
+  summary?: T;
+  rules?:
+    | T
+    | {
+        minDaysBefore?: T;
+        feePercent?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "holidays_select".
+ */
+export interface HolidaysSelect<T extends boolean = true> {
+  day?: T;
+  name?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "posts_select".
+ */
+export interface PostsSelect<T extends boolean = true> {
+  title?: T;
+  slug?: T;
+  category?: T;
+  destination?: T;
+  area?: T;
+  excerpt?: T;
+  cover?: T;
+  content?: T;
+  geo?:
+    | T
+    | {
+        lat?: T;
+        lng?: T;
+      };
+  seo?:
+    | T
+    | {
+        metaTitle?: T;
+        metaDescription?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -276,6 +1006,65 @@ export interface MediaSelect<T extends boolean = true> {
   height?: T;
   focalX?: T;
   focalY?: T;
+  sizes?:
+    | T
+    | {
+        thumb?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+        card?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+        og?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+      };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "users_select".
+ */
+export interface UsersSelect<T extends boolean = true> {
+  name?: T;
+  role?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  email?: T;
+  resetPasswordToken?: T;
+  resetPasswordExpiration?: T;
+  salt?: T;
+  hash?: T;
+  resetPasswordRequestedAt?: T;
+  loginAttempts?: T;
+  lockUntil?: T;
+  sessions?:
+    | T
+    | {
+        id?: T;
+        createdAt?: T;
+        expiresAt?: T;
+      };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

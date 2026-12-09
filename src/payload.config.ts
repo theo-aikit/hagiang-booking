@@ -7,6 +7,19 @@ import sharp from 'sharp'
 
 import { Users } from './collections/Users'
 import { Media } from './collections/Media'
+import { Destinations } from './collections/Destinations'
+import { CancellationPolicies } from './collections/CancellationPolicies'
+import { Providers } from './collections/Providers'
+import { RoomTypes } from './collections/RoomTypes'
+import { BusRoutes } from './collections/BusRoutes'
+import { Holidays } from './collections/Holidays'
+import { Inventory } from './collections/Inventory'
+import { Bookings } from './collections/Bookings'
+import { Deposits } from './collections/Deposits'
+import { CommissionStatements } from './collections/CommissionStatements'
+import { Posts } from './collections/Posts'
+import { storagePlugins } from './lib/storage'
+import { migrations } from './migrations'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -14,21 +27,42 @@ const dirname = path.dirname(filename)
 export default buildConfig({
   admin: {
     user: Users.slug,
-    importMap: {
-      baseDir: path.resolve(dirname),
-    },
+    importMap: { baseDir: path.resolve(dirname) },
+    meta: { titleSuffix: ' · Hà Giang Booking' },
   },
-  collections: [Users, Media],
+  collections: [
+    Bookings,
+    Deposits,
+    CommissionStatements,
+    Inventory,
+    Providers,
+    RoomTypes,
+    BusRoutes,
+    Destinations,
+    CancellationPolicies,
+    Holidays,
+    Posts,
+    Media,
+    Users,
+  ],
+  localization: {
+    locales: [
+      { label: 'Tiếng Việt', code: 'vi' },
+      { label: 'English', code: 'en' },
+    ],
+    defaultLocale: 'vi',
+    fallback: true,
+  },
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || '',
-  typescript: {
-    outputFile: path.resolve(dirname, 'payload-types.ts'),
-  },
+  typescript: { outputFile: path.resolve(dirname, 'payload-types.ts') },
   db: postgresAdapter({
-    pool: {
-      connectionString: process.env.DATABASE_URL || '',
-    },
+    pool: { connectionString: process.env.DATABASE_URL || '' },
+    // Schema changes always go through migrations (pnpm migrate:create, pnpm migrate).
+    // Set DB_PUSH=true only on a throwaway local DB for quick experiments.
+    push: process.env.DB_PUSH === 'true',
+    prodMigrations: migrations,
   }),
   sharp,
-  plugins: [],
+  plugins: [...storagePlugins()],
 })
