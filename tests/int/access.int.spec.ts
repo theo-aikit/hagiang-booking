@@ -490,3 +490,37 @@ describe('Day 5 staff endpoints', () => {
     }
   })
 })
+
+describe('Day 6 guides', () => {
+  it('anonymous visitors never read draft guides, even when asking for drafts', async () => {
+    const slug = `${TAG}-draft-guide`
+    await payload.create({ collection: 'posts', data: { title: 'Nháp', slug, category: 'guide', _status: 'draft' } })
+    try {
+      for (const draft of [false, true]) {
+        const r = await payload.find({ collection: 'posts', where: { slug: { equals: slug } }, overrideAccess: false, draft })
+        expect(r.docs, `draft=${draft}`).toHaveLength(0)
+      }
+    } finally {
+      await payload.delete({ collection: 'posts', where: { slug: { equals: slug } } })
+    }
+  })
+
+  it('a newer unpublished draft of a published guide stays hidden', async () => {
+    const slug = `${TAG}-live-guide`
+    const p = await payload.create({ collection: 'posts', data: { title: 'Bản công khai', slug, category: 'guide', _status: 'published' } })
+    await payload.update({ collection: 'posts', id: p.id, data: { title: 'Bản nháp bí mật' }, draft: true })
+    try {
+      const pub = await payload.find({ collection: 'posts', where: { slug: { equals: slug } }, overrideAccess: false })
+      expect(pub.docs.map((d) => d.title)).toEqual(['Bản công khai'])
+      expect((await payload.findByID({ collection: 'posts', id: p.id, overrideAccess: false })).title).toBe('Bản công khai')
+      // Asking for drafts never returns the unpublished text (Payload returns nothing or the published version).
+      const drafts = await payload.find({ collection: 'posts', where: { slug: { equals: slug } }, overrideAccess: false, draft: true })
+      expect(JSON.stringify(drafts.docs)).not.toContain('bí mật')
+      const byId = await payload.findByID({ collection: 'posts', id: p.id, overrideAccess: false, draft: true }).catch(() => null)
+      expect(JSON.stringify(byId)).not.toContain('bí mật')
+      await expect(payload.findVersions({ collection: 'posts', overrideAccess: false })).rejects.toThrow()
+    } finally {
+      await payload.delete({ collection: 'posts', where: { slug: { equals: slug } } })
+    }
+  })
+})

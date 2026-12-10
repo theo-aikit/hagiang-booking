@@ -9,13 +9,21 @@ export const href = (locale: Locale, path = '/'): string => {
 }
 
 /** Sections whose first path segment differs by language (vi → en). Homestay pages share theirs. */
-const SEGMENTS: Record<string, string> = { 'xe-khach': 'bus', 'gio-hang': 'cart', 'tra-cuu': 'lookup' }
+const SEGMENTS: Record<string, string> = { 'xe-khach': 'bus', 'gio-hang': 'cart', 'tra-cuu': 'lookup', 'cam-nang': 'guides', chang: 'stops' }
 
 export const cartPath = (locale: Locale): string => href(locale, locale === 'vi' ? '/gio-hang' : '/cart')
 export const lookupPath = (locale: Locale): string => href(locale, locale === 'vi' ? '/tra-cuu' : '/lookup')
 
 export const busPath = (locale: Locale, id?: number | string): string =>
   href(locale, `/${locale === 'vi' ? 'xe-khach' : 'bus'}${id !== undefined ? `/${id}` : ''}`)
+
+/** Travel guide list, or one guide by slug (the slug is shared by both languages). */
+export const guidePath = (locale: Locale, slug?: string): string =>
+  href(locale, `/${locale === 'vi' ? 'cam-nang' : 'guides'}${slug ? `/${encodeURIComponent(slug)}` : ''}`)
+
+/** One stop on the loop, by its area code (dong-van, meo-vac...). */
+export const stopPath = (locale: Locale, code: string): string =>
+  href(locale, `/${locale === 'vi' ? 'chang' : 'stops'}/${encodeURIComponent(code)}`)
 
 /** The same page in the other language, translating the section segment when it differs. */
 export const switchPath = (path: string, to: Locale): string => {

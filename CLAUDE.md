@@ -31,6 +31,7 @@ Read README.md, docs/architecture.md and docs/security.md first. Record big deci
 - [x] Day 4: cart with multiple lines (several homestays along the loop + bus tickets), `POST /api/book` with transactional hold, booking code, lookup by code + phone, VietQR per partner
 - [x] Day 5: staff workflow in admin (status changes, staff log), Telegram notification, confirmation email, cron to expire unpaid holds and release inventory and to extend the inventory window, monthly commission statements
 - Booking status drives inventory through `bookings` hooks (`inventoryState`): never change `held`/`sold` elsewhere. Status changes follow `STATUS_FLOW` and are logged in `staffLog`; set `context.actor` for non-staff changes. The expiry cron only expires `requested`, `confirmed_by_staff`, `deposit_pending` (never `deposited`). Notifications never throw and Telegram carries no guest PII.
-- [ ] Day 6: guide/attraction pages from `posts`, SEO (metadata, sitemap, Open Graph)
+- [x] Day 6: guide/attraction pages from `posts`, SEO (metadata, sitemap, Open Graph)
+- Guides `/cam-nang` (`/en/guides`), stops `/chang/<code>` (`/en/stops/<code>`). Site reads stay public-access. Set metadata with `src/site/meta.ts` helpers (Next replaces, not merges, `openGraph`); JSON-LD only through `JsonLd`. Previews are noindex.
 - [ ] Day 7: mobile QA, full end-to-end combo booking (bus + 3 nights), launch on real domain
 Cut order if late: commission statements, then guides, then multi-night multi-homestay carts.

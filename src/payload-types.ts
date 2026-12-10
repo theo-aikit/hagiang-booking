@@ -326,6 +326,10 @@ export interface Destination {
     | {
         name: string;
         code: string;
+        /**
+         * Giới thiệu ngắn ở trang chặng
+         */
+        summary?: string | null;
         id?: string | null;
       }[]
     | null;
@@ -611,8 +615,15 @@ export interface Post {
    * Để trống để tự tạo từ tên
    */
   slug: string;
+  /**
+   * Bài mẫu: không vào sitemap, không cho máy tìm kiếm lập chỉ mục
+   */
+  isDemo?: boolean | null;
   category: 'guide' | 'attraction' | 'itinerary' | 'food';
   destination?: (number | null) | Destination;
+  /**
+   * Mã chặng trên vòng cung (ví dụ dong-van): bài hiện ở trang chặng và gợi ý homestay ở chặng đó
+   */
   area?: string | null;
   excerpt?: string | null;
   cover?: (number | null) | Media;
@@ -992,6 +1003,7 @@ export interface DestinationsSelect<T extends boolean = true> {
     | {
         name?: T;
         code?: T;
+        summary?: T;
         id?: T;
       };
   updatedAt?: T;
@@ -1031,6 +1043,7 @@ export interface HolidaysSelect<T extends boolean = true> {
 export interface PostsSelect<T extends boolean = true> {
   title?: T;
   slug?: T;
+  isDemo?: T;
   category?: T;
   destination?: T;
   area?: T;

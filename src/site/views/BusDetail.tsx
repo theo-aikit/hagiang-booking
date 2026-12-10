@@ -15,7 +15,7 @@ import { Card } from '../components/ui/card'
 import { busSearchQuery, parseBusSearch } from '../busSearch'
 import { getBusRoute } from '../data'
 import { busPath, formatVND, kindLabel, t, type Locale } from '../i18n'
-import { firstParam } from '../meta'
+import { demoRobots, firstParam, pageMeta, pageOpenGraph } from '../meta'
 import { MONTH_RE, monthOf, nextMonth, prevMonth } from '../months'
 import { cn } from '../utils'
 import { tripSummary } from './BusList'
@@ -28,13 +28,21 @@ export const busDetailMetadata = async (locale: Locale, rawId: string): Promise<
   const id = parseId(rawId)
   const route = id ? await getBusRoute(id, locale) : null
   if (!route) return {}
-  return {
-    title: `${route.operator.name}: ${route.origin} ⇄ ${route.destinationName}`,
+  const title = `${route.operator.name}: ${route.origin} ⇄ ${route.destinationName}`
+  const description =
+    locale === 'vi'
+      ? `Xe ${route.operator.name} ${route.origin} ⇄ ${route.destinationName}: giờ chạy, loại cabin, giá và số chỗ còn. Gửi yêu cầu đặt miễn phí, cọc sau khi nhà xe xác nhận.`
+      : `${route.operator.name} bus ${route.origin} ⇄ ${route.destinationName}: departures, cabins, prices and seats left. Free booking request; pay the deposit after the operator confirms.`
+  return pageMeta({
+    title,
+    description,
+    openGraph: pageOpenGraph(locale, { title, description, url: busPath(locale, route.id) }),
+    robots: demoRobots(route.operator.isDemo),
     alternates: {
       canonical: busPath(locale, route.id),
       languages: { vi: busPath('vi', route.id), en: busPath('en', route.id), 'x-default': busPath('vi', route.id) },
     },
-  }
+  })
 }
 
 export async function BusDetailPage({ locale, rawId, searchParams }: { locale: Locale; rawId: string; searchParams: SP }) {

@@ -9,11 +9,13 @@ import { addDays, nightsBetween, todayVN } from '@/lib/days'
 import { INVENTORY_WINDOW_DAYS } from '@/lib/inventory'
 import { getPayloadClient } from '@/lib/payload'
 import { shownUnits } from '@/lib/pricing'
-import { dayLabel, formatVND, href, t, type Locale } from '../i18n'
+import { dayLabel, formatVND, href, stopPath, t, type Locale } from '../i18n'
 import { fromPrice, getHomestay, getLoopAreas } from '../data'
 import { AddToCart } from '../cart/AddToCart'
 import { StayDates } from '../components/StayDates'
-import { alternates, firstParam } from '../meta'
+import { absolute, alternates, demoRobots, firstParam, pageMeta, pageOpenGraph } from '../meta'
+import { gt } from '../guideText'
+import { JsonLd, breadcrumbLd } from '../components/JsonLd'
 import { FromPrice, Placeholder } from './HomestayList'
 import { CalendarCard } from '../components/PriceCalendar'
 import { MONTH_RE, monthOf, nextMonth, prevMonth } from '../months'
@@ -29,11 +31,15 @@ type SP = Record<string, string | string[] | undefined>
 export const homestayDetailMetadata = async (locale: Locale, slug: string): Promise<Metadata> => {
   const data = await getHomestay(slug, locale)
   if (!data) return {}
-  return {
-    title: data.provider.name,
-    description: data.provider.shortDescription ?? undefined,
+  const title = data.provider.name
+  const description = data.provider.shortDescription ?? undefined
+  return pageMeta({
+    title,
+    description,
     alternates: alternates(locale, `/homestay/${data.provider.slug}`),
-  }
+    openGraph: pageOpenGraph(locale, { title, description, url: href(locale, `/homestay/${data.provider.slug}`), image: data.images[0] }),
+    robots: demoRobots(data.provider.isDemo),
+  })
 }
 
 export async function HomestayDetailPage({ locale, slug, searchParams }: { locale: Locale; slug: string; searchParams: SP }) {
@@ -78,12 +84,26 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
 
   return (
     <article className="pt-6 pb-16">
+      <JsonLd data={lodgingLd(locale, data, areaName)} />
+      <JsonLd
+        data={breadcrumbLd([
+          { name: gt(locale).home, url: absolute(href(locale)) },
+          ...(areaName && provider.area ? [{ name: areaName, url: absolute(stopPath(locale, provider.area)) }] : []),
+          { name: provider.name, url: absolute(href(locale, `/homestay/${provider.slug}`)) },
+        ])}
+      />
       <div className="wrap">
         <Link className="mb-5 inline-block font-medium before:content-['‹_']" href={href(locale)}>
           {d.back}
         </Link>
         <header className="mb-6 grid justify-items-start gap-2">
-          {areaName && <p className="text-sm font-bold text-moss">{areaName}</p>}
+          {areaName && provider.area && (
+            <p className="text-sm font-bold text-moss">
+              <Link href={stopPath(locale, provider.area)} className="text-moss">
+                {areaName}
+              </Link>
+            </p>
+          )}
           <h1 className="text-4xl leading-[1.1] font-extrabold tracking-tight text-balance sm:text-5xl lg:text-6xl">{provider.name}</h1>
           {provider.isDemo && <Badge variant="accent">{d.demo}</Badge>}
           {provider.shortDescription && <p className="max-w-[60ch] text-xl text-muted-foreground">{provider.shortDescription}</p>}
@@ -246,4 +266,33 @@ function RoomRow({ r, locale, selected, link }: { r: RoomType; locale: Locale; s
       <FromPrice amount={fromPrice(r)} locale={locale} className="sm:text-right" />
     </li>
   )
+}
+
+/**
+ * schema.org LodgingBusiness from public fields only: never contact, bank or commission
+ * (those are staff-only and not even loaded with public access).
+ */
+const lodgingLd = (locale: Locale, data: NonNullable<Awaited<ReturnType<typeof getHomestay>>>, areaName?: string) => {
+  const { provider, images, rooms } = data
+  const prices = rooms.map(fromPrice).filter((n) => n > 0)
+  const geo = (provider as { geo?: { lat?: number | null; lng?: number | null } | null }).geo
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'LodgingBusiness',
+    name: provider.name,
+    description: provider.shortDescription ?? undefined,
+    url: absolute(href(locale, `/homestay/${provider.slug}`)),
+    image: images.length ? images.slice(0, 5).map((i) => absolute(i.url!)) : undefined,
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: provider.address ?? undefined,
+      addressLocality: areaName,
+      addressRegion: locale === 'vi' ? 'Hà Giang' : 'Ha Giang',
+      addressCountry: 'VN',
+    },
+    geo: geo?.lat != null && geo?.lng != null ? { '@type': 'GeoCoordinates', latitude: geo.lat, longitude: geo.lng } : undefined,
+    priceRange: prices.length ? `${Math.min(...prices)}–${Math.max(...prices)} VND` : undefined,
+    currenciesAccepted: 'VND',
+    amenityFeature: (provider.amenities ?? []).map((a) => ({ '@type': 'LocationFeatureSpecification', name: t(locale).amenity[a] ?? a, value: true })),
+  }
 }
