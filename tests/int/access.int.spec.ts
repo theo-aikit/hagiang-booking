@@ -203,3 +203,75 @@ describe('staff', () => {
     expect(p.bank?.accountNumber).toBe('123456789')
   })
 })
+
+describe('public availability route', () => {
+  const call = async (qs: string) => {
+    const { GET } = await import('@/app/(public-api)/api/availability/rooms/route')
+    const { NextRequest } = await import('next/server')
+    return GET(new NextRequest(`http://localhost/api/availability/rooms?${qs}`))
+  }
+  const ids = () => roomSkus.slice(0, 2).map((s) => s.split(':')[1])
+  const range = () => {
+    const from = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+    const d = new Date(`${from}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + 3)
+    return { from, to: d.toISOString().slice(0, 10) }
+  }
+
+  it('returns price and units left only, and leaves out rooms of inactive providers', async () => {
+    const { from, to } = range()
+    const res = await call(`ids=${ids().join(',')}&from=${from}&to=${to}`)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    const [activeId, inactiveId] = ids()
+    expect(Object.keys(body.roomTypes)).toEqual([activeId])
+    expect(body.roomTypes[inactiveId]).toBeUndefined()
+    expect(body.roomTypes[activeId]).toHaveLength(3)
+    for (const night of body.roomTypes[activeId]) {
+      expect(Object.keys(night).sort()).toEqual(['available', 'day', 'kind', 'listPrice', 'price'])
+    }
+    expect(JSON.stringify(body)).not.toMatch(/held|sold|total/)
+  })
+
+  it('rejects bad ids and ranges', async () => {
+    const { from, to } = range()
+    for (const qs of [
+      `ids=&from=${from}&to=${to}`,
+      `ids=1;drop&from=${from}&to=${to}`,
+      `ids=${Array.from({ length: 21 }, (_, i) => i + 1).join(',')}&from=${from}&to=${to}`,
+      `ids=1&from=2020-01-01&to=2020-01-05`,
+      `ids=1&from=${to}&to=${from}`,
+      `ids=1&from=${from}&to=2099-01-01`,
+      `ids=1&from=2027-02-30&to=2027-03-02`,
+    ]) {
+      expect((await call(qs)).status, qs).toBe(400)
+    }
+  })
+})
+
+describe('room stock stays private', () => {
+  it('hides room quantity from anonymous visitors', async () => {
+    const rooms = await payload.find({ collection: 'room-types', where: { provider: { equals: provider.id } }, ...asAnon })
+    expect(rooms.docs.length).toBeGreaterThan(0)
+    for (const r of rooms.docs) expect(r.quantity).toBeUndefined()
+    await expect(
+      payload.find({ collection: 'room-types', where: { quantity: { greater_than: 0 } }, ...asAnon }),
+    ).rejects.toThrow(HIDDEN_PATH)
+  })
+
+  it('caps units left in the public route at 5', async () => {
+    const big = await payload.create({
+      collection: 'room-types',
+      data: { provider: provider.id, name: `${TAG} big room`, capacity: 1, quantity: 9, weekdayPrice: 1000 },
+    })
+    roomSkus.push(`room:${big.id}`)
+    const from = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+    const d = new Date(`${from}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + 1)
+    const { GET } = await import('@/app/(public-api)/api/availability/rooms/route')
+    const { NextRequest } = await import('next/server')
+    const res = await GET(new NextRequest(`http://localhost/api/availability/rooms?ids=${big.id}&from=${from}&to=${d.toISOString().slice(0, 10)}`))
+    const body = await res.json()
+    expect(body.roomTypes[String(big.id)][0].available).toBe(5)
+  })
+})

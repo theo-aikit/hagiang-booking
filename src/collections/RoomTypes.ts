@@ -1,5 +1,5 @@
 import type { CollectionConfig } from 'payload'
-import { activeProductRead, isStaff } from '../lib/access'
+import { activeProductRead, isStaff, staffOnlyField } from '../lib/access'
 import { syncInventory } from '../lib/inventory'
 import { roomSku } from '../lib/sku'
 
@@ -34,7 +34,8 @@ export const RoomTypes: CollectionConfig = {
       type: 'row',
       fields: [
         { name: 'capacity', type: 'number', required: true, min: 1, defaultValue: 2, admin: { description: 'Số khách tối đa mỗi phòng (dorm: 1)' } },
-        { name: 'quantity', type: 'number', required: true, min: 1, defaultValue: 1, admin: { description: 'Số phòng cùng loại' } },
+        // Staff only: quantity minus the public units-left count would reveal held + sold.
+        { name: 'quantity', type: 'number', required: true, min: 1, defaultValue: 1, access: { read: staffOnlyField }, admin: { description: 'Số phòng cùng loại' } },
         { name: 'bedType', type: 'text' },
       ],
     },
