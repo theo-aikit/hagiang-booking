@@ -1,6 +1,6 @@
 # Hà Giang Booking: notes for coding agents
 
-Read README.md first. Owner writes in Vietnamese; UI copy is Vietnamese + English.
+Read README.md, docs/architecture.md and docs/security.md first. Record big decisions in docs/decisions/. Owner writes in Vietnamese; UI copy is Vietnamese + English.
 
 ## Rules
 - Schema changes only through migrations: edit `src/collections/*`, then `pnpm migrate:create <name>`, `pnpm migrate`, `pnpm generate:types`. Never enable DB push against a shared or production DB.
@@ -14,6 +14,12 @@ Read README.md first. Owner writes in Vietnamese; UI copy is Vietnamese + Englis
 - Booking lines snapshot `commissionPercent` at booking time; commission statements must use the snapshot.
 - Migrations run at build (`vercel.json`), not at runtime. Preview deployments must use a separate Neon branch.
 - Demo data: names start with `[Mẫu]`, `isDemo: true`.
+
+## Workflow
+- Never push to `main` (owner: enable branch protection on `main` with required check `check`). Work on a branch, open a PR using the template, wait for CI (`check`) to pass.
+- Each PR gets an independent review by a separate agent that reads the diff without the author's conclusions. The owner merges.
+- PRs that add a migration say so in the description and explain the rollback.
+- PRs touching access control, public routes, auth, uploads or guest personal data get an extra security-focused review (see docs/security.md), and extend `tests/int/access.int.spec.ts` for any new sensitive data.
 
 ## Commands
 `pnpm dev` · `pnpm build` · `pnpm test:int` · `pnpm seed` · `pnpm migrate` · `pnpm generate:types`

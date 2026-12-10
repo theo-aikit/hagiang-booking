@@ -1,5 +1,6 @@
 import * as migration_20261209_164511_initial from './20261209_164511_initial';
 import * as migration_20261210_005307_review_fixes from './20261210_005307_review_fixes';
+import * as migration_20261210_030030_auth_no_lockout from './20261210_030030_auth_no_lockout';
 
 export const migrations = [
   {
@@ -10,6 +11,11 @@ export const migrations = [
   {
     up: migration_20261210_005307_review_fixes.up,
     down: migration_20261210_005307_review_fixes.down,
-    name: '20261210_005307_review_fixes'
+    name: '20261210_005307_review_fixes',
+  },
+  {
+    up: migration_20261210_030030_auth_no_lockout.up,
+    down: migration_20261210_030030_auth_no_lockout.down,
+    name: '20261210_030030_auth_no_lockout'
   },
 ];

@@ -1,0 +1,9 @@
+# Quyết định kiến trúc
+
+Mỗi quyết định lớn là một file `NNNN-ten-ngan.md` gồm: Bối cảnh, Quyết định, Hệ quả. Không sửa file cũ khi đổi ý; viết file mới ghi "thay thế NNNN".
+
+| Số | Quyết định |
+| --- | --- |
+| [0001](0001-vercel-thay-vi-workers.md) | Deploy trên Vercel thay vì Cloudflare Workers |
+| [0002](0002-coc-thang-cho-doi-tac.md) | Khách cọc thẳng cho đối tác, sàn không giữ tiền |
+| [0003](0003-migration-luc-build.md) | Schema chỉ đổi qua migration, chạy lúc build |

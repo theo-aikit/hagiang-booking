@@ -41,6 +41,10 @@ Trên Vercel, `vercel.json` chạy `pnpm migrate && pnpm build`, nên migration 
 4. Deploy. Vào `/admin` để tạo tài khoản đầu tiên; tài khoản đầu tiên luôn được gán quyền admin.
 5. Gói Hobby của Vercel chỉ dành cho dự án phi thương mại; dùng gói Pro khi bắt đầu bán.
 
+## Quy trình làm việc
+
+Không push thẳng lên `main`. Mỗi thay đổi đi qua PR, CI (`check`) phải xanh, có review độc lập, rồi chủ dự án merge. Xem [kiến trúc](docs/architecture.md), [security](docs/security.md), [runbook](docs/runbook.md) và [các quyết định](docs/decisions/README.md).
+
 ## Cấu trúc dữ liệu
 
 | Collection | Vai trò |
