@@ -66,7 +66,14 @@ export const pageOpenGraph = (
     : [{ ...OG_IMAGE, alt: t(locale).siteName }],
 })
 
-/** Pages built from demo data ("[Mẫu]") are not indexed. */
-export const demoRobots = (isDemo?: boolean | null): Metadata['robots'] => (isDemo ? { index: false, follow: true } : undefined)
+/**
+ * Page-level metadata without undefined keys. Next resolves every key a page sets, so `robots: undefined`
+ * or `description: undefined` would wipe the layout's value (for example the noindex of previews).
+ */
+export const pageMeta = (m: Metadata): Metadata => Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined)) as Metadata
+
+/** Pages built from demo data ("[Mẫu]") are not indexed; elsewhere keep the site-wide rule (noindex on previews). */
+export const demoRobots = (isDemo?: boolean | null): Metadata['robots'] =>
+  isDemo ? { index: false, follow: true } : indexable() ? undefined : { index: false, follow: false }
 
 export const firstParam = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v)

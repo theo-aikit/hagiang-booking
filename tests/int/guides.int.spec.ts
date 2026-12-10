@@ -5,7 +5,8 @@
 import { getPayload, type Payload } from 'payload'
 import config from '@/payload.config'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { getGuide, headingsOf, listGuides, plainText } from '@/site/guides'
+import { getGuide, headingsOf, listGuides, plainText, safeHref } from '@/site/guides'
+import { demoRobots, pageMeta } from '@/site/meta'
 import { guidePath, stopPath, switchPath } from '@/site/i18n'
 import { ldJson } from '@/site/components/JsonLd'
 import sitemap from '@/app/sitemap'
@@ -78,6 +79,10 @@ describe('guides (issue #38)', () => {
       { id: 'an-gi', text: 'Ăn gì', level: 3 },
     ])
     expect(headingsOf(null)).toEqual([])
+    // Suffixes never clash with a real heading, and layout ids are never reused.
+    const tricky = lex(node('heading', 'Đồng Văn', { tag: 'h2' }), node('heading', 'Đồng Văn 2', { tag: 'h2' }), node('heading', 'Đồng Văn', { tag: 'h2' }), node('heading', 'Main', { tag: 'h2' }), node('heading', 'Tổng quan', { tag: 'h1' }))
+    const ids = headingsOf(tricky).map((h) => h.id)
+    expect(ids).toEqual(['dong-van', 'dong-van-2', 'dong-van-3', 'main-2'])
     expect(plainText(lex(node('paragraph', 'a '.repeat(200))), 20).length).toBeLessThanOrEqual(20)
   })
 
@@ -87,6 +92,56 @@ describe('guides (issue #38)', () => {
     expect(stopPath('en', 'dong-van')).toBe('/en/stops/dong-van')
     expect(switchPath('/cam-nang/x', 'en')).toBe('/en/guides/x')
     expect(switchPath('/en/stops/meo-vac', 'vi')).toBe('/chang/meo-vac')
+  })
+})
+
+describe('guide rendering', () => {
+  it('renders TOC ids on the listed headings only (h1/h4/h5 get none) and neutralises unsafe links', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const { RichText } = await import('@payloadcms/richtext-lexical/react')
+    const content = lex(
+      node('heading', 'Tổng quan', { tag: 'h1' }),
+      node('heading', 'Đi lại', { tag: 'h2' }),
+      node('heading', 'Chi tiết', { tag: 'h5' }),
+      node('heading', 'Ăn uống', { tag: 'h3' }),
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'link', fields: { url: 'javascript:alert(1)', linkType: 'custom', newTab: false }, children: [{ type: 'text', text: 'x', format: 0, version: 1 }], version: 3 },
+          { type: 'link', fields: { url: 'https://example.com/a', linkType: 'custom', newTab: true }, children: [{ type: 'text', text: 'y', format: 0, version: 1 }], version: 3 },
+        ],
+        version: 1,
+      },
+    )
+    const { guideConverters } = await import('@/site/components/guideRichText')
+    const html = renderToStaticMarkup(RichText({ data: content as never, converters: guideConverters(headingsOf(content).map((h) => h.id)) }) as never)
+    expect(html).toMatch(/<h2 class="scroll-mt-6">Tổng quan<\/h2>/)
+    expect(html).toContain('<h2 id="di-lai"')
+    expect(html).toContain('<h3 id="an-uong"')
+    expect(html).toMatch(/<h5 class="scroll-mt-6">Chi tiết/)
+    expect(html).not.toContain('javascript:')
+    expect(html).toContain('href="https://example.com/a"')
+  })
+
+  it('only lets safe link schemes through', () => {
+    expect(safeHref('javascript:alert(1)')).toBe('#')
+    expect(safeHref(' JaVaScRiPt:x')).toBe('#')
+    expect(safeHref('data:text/html,x')).toBe('#')
+    expect(safeHref('https://a.vn')).toBe('https://a.vn')
+    expect(safeHref('/cam-nang')).toBe('/cam-nang')
+    expect(safeHref('mailto:a@b.vn')).toBe('mailto:a@b.vn')
+    expect(safeHref(null)).toBe('#')
+  })
+})
+
+describe('metadata (issue #40)', () => {
+  it('page metadata never carries undefined keys that would wipe the layout (preview noindex)', () => {
+    expect(pageMeta({ title: 'a', description: undefined, robots: undefined })).toEqual({ title: 'a' })
+    process.env.VERCEL_ENV = 'preview'
+    expect(demoRobots(false)).toEqual({ index: false, follow: false })
+    process.env.VERCEL_ENV = 'production'
+    expect(demoRobots(false)).toBeUndefined()
+    expect(demoRobots(true)).toEqual({ index: false, follow: true })
   })
 })
 

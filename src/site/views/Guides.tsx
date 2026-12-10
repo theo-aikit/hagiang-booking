@@ -3,12 +3,12 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { RichText } from '@payloadcms/richtext-lexical/react'
-import type { JSXConvertersFunction } from '@payloadcms/richtext-lexical/react'
 import { dayLabel, guidePath, href, stopPath, t, type Locale } from '../i18n'
 import { gt } from '../guideText'
 import { getLoopAreas, listHomestays } from '../data'
-import { getGuide, guideCover, headingsOf, listGuides, nodeText, plainText, type GuideCard } from '../guides'
-import { absolute, demoRobots, firstParam, pageOpenGraph, pairAlternates } from '../meta'
+import { getGuide, guideCover, headingsOf, listGuides, plainText, type GuideCard } from '../guides'
+import { guideConverters } from '../components/guideRichText'
+import { absolute, demoRobots, firstParam, pageMeta, pageOpenGraph, pairAlternates } from '../meta'
 import { Placeholder, StayRow } from './HomestayList'
 import { JsonLd, breadcrumbLd } from '../components/JsonLd'
 import { Badge } from '../components/ui/badge'
@@ -123,34 +123,14 @@ export const guideDetailMetadata = async (locale: Locale, slug: string): Promise
   const title = post.seo?.metaTitle || post.title
   const description = post.seo?.metaDescription || post.excerpt || plainText(post.content)
   const cover = guideCover(post)
-  return {
+  return pageMeta({
     title,
     description,
     alternates: pairAlternates(locale, guidePath('vi', post.slug), guidePath('en', post.slug)),
     openGraph: pageOpenGraph(locale, { title, description, url: guidePath(locale, post.slug), image: cover, type: 'article', modifiedTime: post.updatedAt }),
     robots: demoRobots(post.isDemo),
-  }
+  })
 }
-
-/** Headings get the ids the table of contents links to; everything else uses the default converters. */
-const withHeadingIds =
-  (ids: string[]): JSXConvertersFunction =>
-  ({ defaultConverters }) => {
-    let i = 0
-    return {
-      ...defaultConverters,
-      heading: ({ node, nodesToJSX }) => {
-        const Tag = (['h2', 'h3', 'h4'].includes(node.tag) ? node.tag : 'h2') as 'h2' | 'h3' | 'h4'
-        const text = nodeText(node as never).trim()
-        const id = Tag !== 'h4' && text ? ids[i++] : undefined
-        return (
-          <Tag id={id} className="scroll-mt-6">
-            {nodesToJSX({ nodes: node.children })}
-          </Tag>
-        )
-      },
-    }
-  }
 
 export async function GuideDetailPage({ locale, slug }: { locale: Locale; slug: string }) {
   const g = gt(locale)
@@ -245,7 +225,7 @@ export async function GuideDetailPage({ locale, slug }: { locale: Locale; slug: 
         )}
         <div className="prose-guide min-w-0 max-w-[46rem] text-lg [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-highlight [&_blockquote]:pl-4 [&_blockquote]:italic [&_h2]:mt-10 [&_h2]:mb-3 [&_h2]:text-2xl [&_h2]:font-extrabold [&_h2]:tracking-tight [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:text-xl [&_h3]:font-bold [&_li]:mt-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_p+p]:mt-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ul+p]:mt-4 [&_p+ul]:mt-3 [&_img]:rounded-md">
           {post.content ? (
-            <RichText data={post.content as Parameters<typeof RichText>[0]['data']} converters={withHeadingIds(headings.map((h) => h.id))} disableIndent />
+            <RichText data={post.content as Parameters<typeof RichText>[0]['data']} converters={guideConverters(headings.map((h) => h.id))} disableIndent />
           ) : null}
         </div>
       </div>

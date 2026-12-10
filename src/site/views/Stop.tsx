@@ -5,7 +5,7 @@ import { href, stopPath, t, type Locale } from '../i18n'
 import { gt } from '../guideText'
 import { getLoopAreas, listHomestays } from '../data'
 import { listGuides } from '../guides'
-import { absolute, pageOpenGraph, pairAlternates } from '../meta'
+import { absolute, pageMeta, pageOpenGraph, pairAlternates } from '../meta'
 import { StayRow } from './HomestayList'
 import { GuideGrid } from './Guides'
 import { JsonLd, breadcrumbLd } from '../components/JsonLd'
@@ -23,12 +23,12 @@ export const stopMetadata = async (locale: Locale, code: string): Promise<Metada
   if (!s) return { title: gt(locale).stopNotFound, robots: { index: false } }
   const title = locale === 'vi' ? `${s.area.name}, Hà Giang` : `${s.area.name}, Ha Giang`
   const description = s.area.summary || gt(locale).stopLede(s.area.name)
-  return {
+  return pageMeta({
     title,
     description,
     alternates: pairAlternates(locale, stopPath('vi', code), stopPath('en', code)),
     openGraph: pageOpenGraph(locale, { title, description, url: stopPath(locale, code) }),
-  }
+  })
 }
 
 export async function StopPage({ locale, code }: { locale: Locale; code: string }) {
@@ -109,10 +109,10 @@ export function StopStrip({ locale, areas }: { locale: Locale; areas: { code: st
       <div className="wrap">
         <p className="mb-3 font-bold">{g.otherStops}</p>
         <ol className="flex flex-wrap gap-y-1 pb-3">
-          {areas.map((a, i) => (
+          {areas.map((a) => (
             <li
               key={a.code}
-              className={cn('relative shrink-0', i > 0 && 'before:absolute before:top-[1.15rem] before:-left-3 before:w-3 before:border-t-2 before:border-dashed before:border-stone-2')}
+              className="shrink-0"
             >
               <Link href={stopPath(locale, a.code)} className={cn(stop, 'group mr-4')}>
                 <span className="size-3 rounded-full border-2 border-primary bg-background" aria-hidden="true" />

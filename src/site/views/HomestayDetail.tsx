@@ -13,7 +13,7 @@ import { dayLabel, formatVND, href, stopPath, t, type Locale } from '../i18n'
 import { fromPrice, getHomestay, getLoopAreas } from '../data'
 import { AddToCart } from '../cart/AddToCart'
 import { StayDates } from '../components/StayDates'
-import { absolute, alternates, demoRobots, firstParam, pageOpenGraph } from '../meta'
+import { absolute, alternates, demoRobots, firstParam, pageMeta, pageOpenGraph } from '../meta'
 import { gt } from '../guideText'
 import { JsonLd, breadcrumbLd } from '../components/JsonLd'
 import { FromPrice, Placeholder } from './HomestayList'
@@ -33,13 +33,13 @@ export const homestayDetailMetadata = async (locale: Locale, slug: string): Prom
   if (!data) return {}
   const title = data.provider.name
   const description = data.provider.shortDescription ?? undefined
-  return {
+  return pageMeta({
     title,
     description,
     alternates: alternates(locale, `/homestay/${data.provider.slug}`),
     openGraph: pageOpenGraph(locale, { title, description, url: href(locale, `/homestay/${data.provider.slug}`), image: data.images[0] }),
     robots: demoRobots(data.provider.isDemo),
-  }
+  })
 }
 
 export async function HomestayDetailPage({ locale, slug, searchParams }: { locale: Locale; slug: string; searchParams: SP }) {

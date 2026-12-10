@@ -64,15 +64,26 @@ const STOP_SUMMARIES: Record<string, [string, string]> = {
   'dong-van': ['Phố cổ Đồng Văn, cột cờ Lũng Cú và dinh họ Vương, chặng nhiều homestay nhất.', 'Dong Van old quarter, Lung Cu flag tower and the Vuong palace: the busiest stop.'],
   'meo-vac': ['Đèo Mã Pì Lèng và sông Nho Quế, đoạn đường đẹp nhất vòng cung.', 'Ma Pi Leng pass above the Nho Que river, the most dramatic stretch of the loop.'],
 }
-const stopAreas = (destination as Destination).areas ?? []
-if (stopAreas.some((a) => !a.summary && STOP_SUMMARIES[a.code])) {
-  const areas = stopAreas
+// Read each language without fallback, so English is only filled where it is really empty.
+const destId = destination.id
+const [viDest, enDest] = await Promise.all(
+  (['vi', 'en'] as const).map((locale) => payload.findByID({ collection: 'destinations', id: destId, locale, fallbackLocale: false, depth: 0 })),
+)
+const viAreas = (viDest as Destination).areas ?? []
+const enById = new Map(((enDest as Destination).areas ?? []).map((a) => [a.id, a.summary]))
+const missing = viAreas.some((a) => STOP_SUMMARIES[a.code] && (!a.summary || !enById.get(a.id)))
+if (missing) {
   for (const [i, locale] of (['vi', 'en'] as const).entries()) {
     await payload.update({
       collection: 'destinations',
-      id: destination.id,
+      id: destId,
       locale,
-      data: { areas: areas.map((a) => ({ id: a.id, name: a.name, code: a.code, summary: a.summary || STOP_SUMMARIES[a.code]?.[i] || null })) },
+      data: {
+        areas: viAreas.map((a) => {
+          const current = locale === 'vi' ? a.summary : enById.get(a.id)
+          return { id: a.id, name: a.name, code: a.code, summary: current || STOP_SUMMARIES[a.code]?.[i] || null }
+        }),
+      },
     })
   }
   log('stop summaries added')

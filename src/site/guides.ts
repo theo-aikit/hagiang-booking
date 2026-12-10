@@ -63,17 +63,31 @@ export type Heading = { id: string; text: string; level: 2 | 3 }
 export const headingsOf = (content: unknown): Heading[] => {
   const root = (content as { root?: LexNode } | null)?.root
   const out: Heading[] = []
-  const seen = new Map<string, number>()
+  // Ids already used by the page layout, so a heading called "Main" cannot clash with <main id="main">.
+  const used = new Set(RESERVED_IDS)
   for (const n of root?.children ?? []) {
-    if (n.type !== 'heading' || (n.tag !== 'h2' && n.tag !== 'h3')) continue
+    if (!tocHeading(n)) continue
     const text = nodeText(n).trim()
-    if (!text) continue
     const base = slugify(text) || 'muc'
-    const k = (seen.get(base) ?? 0) + 1
-    seen.set(base, k)
-    out.push({ id: k === 1 ? base : `${base}-${k}`, text, level: n.tag === 'h2' ? 2 : 3 })
+    let id = base
+    for (let k = 2; used.has(id); k++) id = `${base}-${k}`
+    used.add(id)
+    out.push({ id, text, level: n.tag === 'h2' ? 2 : 3 })
   }
   return out
+}
+
+const RESERVED_IDS = ['main', 'toc-title', 'stays-title', 'more-title', 'guides-title']
+
+/** The headings listed in the table of contents: h2 and h3 with text. The renderer uses the same test. */
+export const tocHeading = (n: LexNode): boolean => n.type === 'heading' && (n.tag === 'h2' || n.tag === 'h3') && nodeText(n).trim() !== ''
+
+/** Only web, mail and phone links (and in-page or relative ones) from the CMS; anything else becomes "#". */
+export const safeHref = (url: unknown): string => {
+  if (typeof url !== 'string') return '#'
+  const u = url.trim()
+  if (/^(https?:|mailto:|tel:)/i.test(u) || /^[/#?]/.test(u)) return u
+  return /^[a-z][a-z0-9+.-]*:/i.test(u) ? '#' : u
 }
 
 /** Plain-text excerpt from the document, for descriptions when the post has no excerpt. */
