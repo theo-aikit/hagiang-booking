@@ -28,9 +28,9 @@ Read README.md, docs/architecture.md and docs/security.md first. Record big deci
 - [x] Day 1: Payload + Next.js + Postgres, full schema, initial migration, seed, R2 storage plugin
 - [x] Day 2: homestay list + detail pages, per-day price calendar (weekday/weekend/holiday, inventory priceOverride), vi/en routes (`/` and `/en`)
 - [x] Day 3: bus pages: operator comparison, pickup points, one-way/round trip, seats left per trip
-- [ ] Day 4: cart with multiple lines (several homestays along the loop + bus tickets), `POST /api/book` with transactional hold, booking code, lookup by code + phone, VietQR per partner
+- [x] Day 4: cart with multiple lines (several homestays along the loop + bus tickets), `POST /api/book` with transactional hold, booking code, lookup by code + phone, VietQR per partner
 - [ ] Day 5: staff workflow in admin (status changes, staff log), Telegram notification, confirmation email, cron to expire unpaid holds and release inventory and to extend the inventory window, monthly commission statements
-- Known follow-ups from the Day 1 review: validate that `items.roomType.provider === items.provider` and that `sku` matches the product; deleting a booking with deposits fails on the FK (use a cancelled status instead of delete).
+- Booking status drives inventory through `bookings` hooks (`inventoryState`): never change `held`/`sold` elsewhere. The Day 5 expiry cron must only expire `requested`, `confirmed_by_staff`, `deposit_pending` (never `deposited`), and should purge old `rate_limits` rows.
 - [ ] Day 6: guide/attraction pages from `posts`, SEO (metadata, sitemap, Open Graph)
 - [ ] Day 7: mobile QA, full end-to-end combo booking (bus + 3 nights), launch on real domain
 Cut order if late: commission statements, then guides, then multi-night multi-homestay carts.

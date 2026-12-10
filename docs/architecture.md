@@ -13,9 +13,14 @@ Một ứng dụng Next.js 16 duy nhất chạy trên Vercel, gồm:
 - **PostgreSQL** (Neon, Singapore): toàn bộ dữ liệu. Schema chỉ đổi qua migration.
 - **Cloudflare R2**: ảnh, qua `@payloadcms/storage-s3`.
 
-## Luồng đặt chỗ (request-to-book) (kế hoạch, Ngày 4–5)
+## Luồng đặt chỗ (request-to-book)
 
-Đã có: collection `bookings`, `deposits`, trạng thái đơn, mã đơn. Chưa có: route đặt chỗ, giữ/nhả tồn chỗ, cron hết hạn, hiện VietQR.
+Đã có (Ngày 4): giỏ hàng ở trình duyệt (`src/site/cart`, localStorage, giá chỉ để tham khảo), `POST /api/book` (`src/lib/booking.ts`), tra cứu `POST /api/booking/lookup` (`src/lib/lookup.ts`), VietQR tạo tại server (`src/lib/vietqr.ts`), hook đơn tự nhả hoặc chuyển chỗ theo trạng thái (`src/lib/holds.ts`). Trang: giỏ `/gio-hang` và `/en/cart`, tra cứu `/tra-cuu` và `/en/lookup`. Chưa có: cron hết hạn, thông báo cho nhân viên (Ngày 5).
+
+- Giữ chỗ 24 giờ (`HOLD_HOURS`). Cọc mỗi dòng = tạm tính × `depositPercent` của đối tác, làm tròn tới 1.000đ.
+- Vé xe: khách nhập số người, server tính số cabin. Điểm đón phải là một điểm của tuyến; phụ thu điểm đón trả nhà xe, chưa cộng vào đơn.
+- `inventoryState` trên đơn (`none`, `held`, `sold`, `released`) do hook quản lý: huỷ/hết hạn nhả chỗ (`held` hoặc `sold`), đã cọc/hoàn thành chuyển `held` thành `sold`, đơn đã nhả không mở lại được, đơn đang giữ chỗ không sửa được ngày hay số lượng. Đơn nhân viên tạo tay trong admin không giữ chỗ (`none`).
+- Nội dung chuyển khoản VietQR = mã đơn bỏ dấu gạch (ví dụ `HGCBUB57F9`), vì app ngân hàng hay bỏ ký tự đặc biệt.
 
 1. Khách chọn phòng / vé, gửi yêu cầu kèm tên và số điện thoại.
 2. Hệ thống giữ chỗ (`inventory.held += qty`) trong một transaction, tạo đơn `requested` có `holdExpiresAt`, trả mã đơn (`HG-HT`, `HG-XC`, `HG-CB`).

@@ -20,3 +20,12 @@ Chủ dự án muốn dùng Tailwind và hỏi shadcn/ui có phải lựa chọn
 - Môi trường cloud hiện chặn `ui.shadcn.com`, nên `shadcn add` không chạy ở đây. Thành phần được chép tay theo mã nguồn shadcn. Trên máy chủ dự án, `pnpm dlx shadcn@latest add <tên>` chạy bình thường với `components.json`.
 - Thêm phụ thuộc: `class-variance-authority`, `clsx`, `tailwind-merge`, `@radix-ui/react-*`.
 - Tailwind chỉ quét `src/site` (`source("./")`). Link thường có màu chàm và gạch chân; vòng focus hồng đậm (`#a8285c`) để đủ tương phản.
+
+## Cập nhật Ngày 4 (#23)
+
+Đã chép tay thêm `sheet`, `dialog`, `select`, `calendar` (new-york, Tailwind 4, không có hiệu ứng vì không dùng tw-animate-css). Thêm phụ thuộc: `@radix-ui/react-dialog`, `@radix-ui/react-select`, `react-day-picker` 9, `lucide-react` (icon).
+
+- Sheet: giỏ nhanh, mở khi bấm "Thêm vào giỏ" hoặc nút giỏ trên header (bấm thường; Ctrl/Cmd hoặc không có JavaScript thì vẫn là link tới trang giỏ).
+- Dialog: xác nhận xoá dòng trong giỏ; khung chọn ngày ở trang homestay.
+- Select: điểm đón trong giỏ. Form tìm xe vẫn dùng `<select>` gốc vì là form GET phải chạy được khi không có JavaScript.
+- Calendar: chọn ngày nhận/trả phòng, tính ngày theo giờ Việt Nam (`timeZone="Asia/Ho_Chi_Minh"`), tối đa 62 đêm; không có JavaScript thì dùng ô ngày gốc trong `<noscript>`.

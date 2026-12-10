@@ -4,13 +4,15 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { RichText } from '@payloadcms/richtext-lexical/react'
 import type { RoomType } from '@/payload-types'
-import { checkRange, roomCalendars } from '@/lib/availability'
+import { checkRange, MAX_RANGE_DAYS, roomCalendars } from '@/lib/availability'
 import { addDays, nightsBetween, todayVN } from '@/lib/days'
 import { INVENTORY_WINDOW_DAYS } from '@/lib/inventory'
 import { getPayloadClient } from '@/lib/payload'
 import { shownUnits } from '@/lib/pricing'
 import { dayLabel, formatVND, href, t, type Locale } from '../i18n'
 import { fromPrice, getHomestay, getLoopAreas } from '../data'
+import { AddToCart } from '../cart/AddToCart'
+import { StayDates } from '../components/StayDates'
 import { alternates, firstParam } from '../meta'
 import { FromPrice, Placeholder } from './HomestayList'
 import { CalendarCard } from '../components/PriceCalendar'
@@ -146,13 +148,8 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
           <h2 id="stay-title" className="mb-4 text-xl font-extrabold">{d.stayTitle}</h2>
           <form method="get" action={`${base}#stay`} className="grid grid-cols-2 gap-3">
             {room && <input type="hidden" name="room" value={room.id} />}
-            <div className="grid min-w-0 gap-1.5">
-              <Label htmlFor="checkIn">{d.checkIn}</Label>
-              <Input id="checkIn" className="px-2" type="date" name="checkIn" min={today} max={lastDay} defaultValue={checkIn} required />
-            </div>
-            <div className="grid min-w-0 gap-1.5">
-              <Label htmlFor="checkOut">{d.checkOut}</Label>
-              <Input id="checkOut" className="px-2" type="date" name="checkOut" min={addDays(today, 1)} max={addDays(lastDay, 1)} defaultValue={checkOut} required />
+            <div className="col-span-2">
+              <StayDates locale={locale} today={today} lastNight={lastDay} maxNights={MAX_RANGE_DAYS} checkIn={stay?.ok ? checkIn : undefined} checkOut={stay?.ok ? checkOut : undefined} />
             </div>
             <div className="col-span-2 grid gap-1.5">
               <Label htmlFor="qty">{d.quantity}</Label>
@@ -179,6 +176,22 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
                         <>
                           <strong className="text-xl font-extrabold text-primary">{formatVND(total, locale)}</strong>
                           <span className="text-sm text-moss">{d.available(shownUnits(min))}</span>
+                          <AddToCart
+                            locale={locale}
+                            line={{
+                              kind: 'room',
+                              roomTypeId: r.id,
+                              checkIn: stay.from,
+                              checkOut: stay.to,
+                              quantity: qty,
+                              unitTotal: total / qty,
+                              title: `${provider.name} · ${r.name}`,
+                              providerId: provider.id,
+                              providerName: provider.name,
+                              depositPercent: provider.depositPercent ?? null,
+                              href: query({ room: r.id }),
+                            }}
+                          />
                         </>
                       ) : (
                         <span className="text-sm text-muted-foreground">{d.notAvailable}</span>
