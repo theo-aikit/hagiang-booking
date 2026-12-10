@@ -2,17 +2,26 @@
 
 ## Kiểm tra tự động
 
-| Kiểm tra | Ở đâu | Chặn merge khi |
+| Kiểm tra | Ở đâu | Tác dụng |
 | --- | --- | --- |
-| Test phân quyền (`tests/int/access.int.spec.ts`) | CI `check` | Khách đọc được đơn, cọc, hoa hồng, user, liên hệ hoặc tài khoản ngân hàng đối tác; khách thấy đối tác đã tắt; nhân viên sửa được user khác hoặc tự nâng quyền |
-| `pnpm audit --audit-level=high` | Security `dependency-audit` | Có thư viện lỗ hổng mức high hoặc critical |
-| Gitleaks | Security `secret-scan` | Commit chứa khoá, mật khẩu, token |
-| CodeQL (`security-extended`) | Security `codeql` | Có cảnh báo bảo mật trong mã nguồn (miễn phí cho repo công khai; repo riêng tư cần GitHub Advanced Security) |
-| Dependabot | `.github/dependabot.yml` | Mở PR cập nhật hằng tuần, gom nhóm Payload và Next/React |
+| Test phân quyền (`tests/int/access.int.spec.ts`) | CI `check`, chặn merge | Qua Local API với quyền của khách và nhân viên: khách không đọc được đơn, cọc, hoa hồng, user, tồn chỗ; không thấy, lọc hay sắp xếp theo liên hệ, ngân hàng, % hoa hồng (kể cả qua quan hệ); không thấy đối tác, phòng đã tắt, bài nháp; không ghi được tồn chỗ, media, user. Nhân viên không tạo, xoá, sửa user khác và không tự nâng quyền. Chưa test qua REST/GraphQL (đã kiểm tra thủ công lúc review) |
+| `pnpm audit --audit-level=high` | Security `dependency-audit`, chặn merge | Thư viện có lỗ hổng mức high hoặc critical |
+| Gitleaks | Security `secret-scan`, chặn merge | Commit chứa khoá, mật khẩu, token |
+| CodeQL (`security-extended`) | Security `codeql` | Ghi cảnh báo vào tab Security; **không** chặn merge trừ khi bật luật code scanning trong ruleset. Miễn phí cho repo công khai; repo riêng tư cần GitHub Advanced Security |
+| Dependabot | `.github/dependabot.yml` | Mở PR cập nhật hằng tuần, gom nhóm Payload và Next/React; không chặn gì |
+
+Các action trong workflow được ghim theo commit SHA; Dependabot cập nhật SHA hằng tháng.
 
 Khi thêm collection hoặc trường nhạy cảm mới, thêm test tương ứng vào `access.int.spec.ts`.
 
-Một số lỗ hổng chỉ gỡ được bằng `pnpm.overrides` trong `package.json` (hiện có `dompurify`, `happy-dom`). Gỡ override khi thư viện gốc đã cập nhật.
+Một số lỗ hổng chỉ gỡ được bằng `pnpm.overrides` trong `package.json` (hiện có `dompurify`, `happy-dom`). `happy-dom` bị ép lên bản 21 dù `@lexical/headless` khai báo ^20; `tests/int/happydom-compat.int.spec.ts` kiểm tra các API mà Lexical dùng. Gỡ override khi thư viện gốc đã cập nhật.
+
+## Đăng nhập
+
+- Đã tắt khoá tài khoản sau nhiều lần sai (`maxLoginAttempts: 0`): mặc định của Payload cho phép bất kỳ ai khoá nhân viên ra khỏi `/admin` và dò email nào tồn tại.
+- Bù lại: mật khẩu mạnh, và **trước khi ra mắt phải có rate limit** cho `POST /api/users/login` (Vercel Firewall hoặc Cloudflare WAF, ví dụ 10 lần/phút/IP).
+- Chưa cấu hình gửi email nên chức năng quên mật khẩu chưa chạy: admin đặt lại mật khẩu cho nhân viên trong `/admin`. Cấu hình email (Resend) ở Ngày 5.
+- DB trống thì tài khoản đầu tiên tạo ở `/admin` thành admin: luôn bật Vercel Deployment Protection cho bản Preview, và tạo admin ngay sau lần deploy production đầu tiên.
 
 ## Review bảo mật
 
@@ -26,7 +35,7 @@ PR chạm vào một trong các phần sau cần thêm **một lượt review b�
 ## Cài đặt chủ dự án tự bật
 
 - GitHub: Settings → Code security → Secret scanning và Push protection.
-- GitHub: ruleset cho `main` (chặn push thẳng, bắt buộc `check`, `dependency-audit`, `secret-scan`).
+- GitHub: ruleset cho `main` (chặn push thẳng, bắt buộc `check`, `dependency-audit`, `secret-scan`; thêm luật code scanning nếu muốn CodeQL chặn merge).
 - Xác thực 2 lớp cho GitHub, Vercel, Neon, Cloudflare.
 - Mỗi nhân viên một tài khoản admin riêng, mật khẩu mạnh; khoá tài khoản khi nghỉ việc.
 
@@ -39,4 +48,5 @@ PR chạm vào một trong các phần sau cần thêm **một lượt review b�
 | Ngày 4, VietQR | Chỉ trả thông tin ngân hàng của đối tác trong đơn, sau khi đơn ở trạng thái `deposit_pending` |
 | Ngày 5, cron | Endpoint cron kiểm tra `Authorization: Bearer $CRON_SECRET` |
 | Ngày 5, Telegram/email | Không đưa dữ liệu thừa của khách vào thông báo; token bot chỉ để trong biến môi trường |
-| Ra mắt | Security headers và CSP trong `next.config.ts`; tắt GraphQL playground ở production; chính sách quyền riêng tư theo Nghị định 13/2023/NĐ-CP; xoá hoặc ẩn danh dữ liệu khách sau thời hạn lưu |
+| Ngày 2, chỗ trống | Route chỉ trả số chỗ còn đặt được, không trả `held`/`sold`; giới hạn khoảng ngày mỗi lần hỏi |
+| Ra mắt | Rate limit `/api/users/login` và toàn bộ `/api/*` ở edge; giới hạn `limit` của REST API; security headers và CSP trong `next.config.ts` (đã tắt `X-Powered-By`; GraphQL playground đã tắt sẵn ở production); chính sách quyền riêng tư theo Nghị định 13/2023/NĐ-CP; xoá hoặc ẩn danh dữ liệu khách sau thời hạn lưu |

@@ -1,5 +1,5 @@
 import type { CollectionConfig } from 'payload'
-import { isStaff, publicRead } from '../lib/access'
+import { isStaff } from '../lib/access'
 import { validateDay } from '../lib/validate'
 
 /**
@@ -11,7 +11,9 @@ export const Inventory: CollectionConfig = {
   slug: 'inventory',
   labels: { singular: 'Tồn chỗ', plural: 'Tồn chỗ' },
   admin: { useAsTitle: 'sku', group: 'Đặt chỗ', defaultColumns: ['sku', 'day', 'total', 'held', 'sold', 'closed'] },
-  access: { read: publicRead, create: isStaff, update: isStaff, delete: isStaff },
+  // Staff only: per-day held/sold reveal partners' sales. Guests get availability
+  // through a custom route that returns only what is bookable (Day 2).
+  access: { read: isStaff, create: isStaff, update: isStaff, delete: isStaff },
   indexes: [{ fields: ['sku', 'day'], unique: true }],
   // DB CHECK constraints (migration add_inventory_checks) enforce held, sold >= 0 and held + sold <= total.
   fields: [

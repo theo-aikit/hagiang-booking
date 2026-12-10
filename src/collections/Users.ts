@@ -4,7 +4,12 @@ import { adminOrSelf, isAdmin } from '../lib/access'
 export const Users: CollectionConfig = {
   slug: 'users',
   admin: { useAsTitle: 'email', group: 'Hệ thống' },
-  auth: true,
+  auth: {
+    // Payload's default lockout (5 tries, 10 min) lets anyone lock staff out and reveals
+    // which emails exist. Brute force is handled by strong passwords + an edge rate limit
+    // on /api/users/login (see docs/security.md, launch checklist).
+    maxLoginAttempts: 0,
+  },
   access: {
     read: adminOrSelf,
     update: adminOrSelf,

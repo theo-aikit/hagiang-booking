@@ -36,7 +36,7 @@ requested → confirmed_by_staff → deposit_pending → deposited → completed
 - Hook `afterChange` của loại phòng / tuyến xe tạo sẵn 180 ngày tới và cập nhật `total`. Cửa sổ chưa tự gia hạn theo thời gian cho tới khi có cron Ngày 5.
 - Postgres CHECK đảm bảo `held >= 0`, `sold >= 0`, `held + sold <= total`.
 - Mọi thay đổi `held`/`sold` phải nằm trong một transaction có kiểm tra `total - held - sold >= qty` (route đặt chỗ, Ngày 4).
-- `inventory` đọc công khai (kể cả `held`, `sold`) để trang web hiện chỗ trống.
+- `inventory` chỉ nhân viên đọc được. Trang web lấy số chỗ trống qua route riêng (Ngày 2), không lộ `held`/`sold`.
 
 ## Giá (kế hoạch, Ngày 2)
 
@@ -52,7 +52,7 @@ Giá phòng mỗi đêm: `inventory.priceOverride` nếu có, nếu không thì 
 | Dữ liệu | Khách (chưa đăng nhập) | Nhân viên | Admin |
 | --- | --- | --- | --- |
 | Homestay, phòng, tuyến xe đang hoạt động | Đọc | Toàn quyền | Toàn quyền |
-| Tồn chỗ (`inventory`, gồm `held`, `sold`) | Đọc | Toàn quyền (`held`, `sold` chỉ đọc trong admin) | Toàn quyền |
+| Tồn chỗ (`inventory`, gồm `held`, `sold`) | Không (chỗ trống qua route riêng, Ngày 2) | Toàn quyền (`held`, `sold` chỉ đọc trong admin) | Toàn quyền |
 | Liên hệ, tài khoản ngân hàng, % hoa hồng của đối tác | Không | Toàn quyền | Toàn quyền |
 | Đơn đặt, cọc, hoa hồng | Không (tra cứu đơn của mình: kế hoạch Ngày 4) | Toàn quyền, kể cả xoá | Toàn quyền |
 | Tài khoản người dùng | Không | Chỉ của mình | Toàn quyền |
