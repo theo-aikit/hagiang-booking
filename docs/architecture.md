@@ -6,7 +6,7 @@
 
 Một ứng dụng Next.js 16 duy nhất chạy trên Vercel, gồm:
 
-- **Web khách**: tiếng Việt ở `/` (`src/app/(vi)`), tiếng Anh ở `/en` (`src/app/(en)/en`). Hai nhóm là hai root layout riêng để `<html lang>` đúng; file route chỉ gọi view dùng chung trong `src/site/` (`views/`, `i18n.ts`, `data.ts`). Đã có: danh sách homestay lọc theo chặng, trang chi tiết với lịch giá theo ngày và form tính giá. Kế hoạch: xe khách (Ngày 3), giỏ hàng (Ngày 4), cẩm nang (Ngày 6).
+- **Web khách**: tiếng Việt ở `/` (`src/app/(vi)`), tiếng Anh ở `/en` (`src/app/(en)/en`). Hai nhóm là hai root layout riêng để `<html lang>` đúng; file route chỉ gọi view dùng chung trong `src/site/` (`views/`, `i18n.ts`, `data.ts`). Giao diện dùng Tailwind CSS 4 và shadcn/ui (`src/site/components/ui/`), xem `docs/decisions/0004-tailwind-va-shadcn.md`. Đã có: danh sách homestay lọc theo chặng, trang chi tiết với lịch giá theo ngày và form tính giá. Kế hoạch: xe khách (Ngày 3), giỏ hàng (Ngày 4), cẩm nang (Ngày 6).
 - `src/site/data.ts` luôn đọc với quyền khách (`overrideAccess: false`, không có user), nên nhân viên đang đăng nhập vẫn thấy đúng trang khách thấy.
 - **Route công khai** (`src/app/(public-api)`): `GET /api/availability/rooms?ids=1,2&from=&to=` trả giá và số chỗ còn lại theo đêm.
 - **Payload CMS 3** (`src/app/(payload)`): trang `/admin` cho nhân viên và REST/GraphQL API ở `/api`.

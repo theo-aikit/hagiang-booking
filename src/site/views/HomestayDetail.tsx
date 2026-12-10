@@ -12,7 +12,13 @@ import { shownUnits, type NightQuote } from '@/lib/pricing'
 import { dayLabel, formatShortVND, formatVND, href, monthLabel, t, type Locale } from '../i18n'
 import { fromPrice, getHomestay, getLoopAreas } from '../data'
 import { alternates, firstParam } from '../meta'
-import { Placeholder } from './HomestayList'
+import { FromPrice, Placeholder } from './HomestayList'
+import { Badge } from '../components/ui/badge'
+import { Button } from '../components/ui/button'
+import { Card } from '../components/ui/card'
+import { Input } from '../components/ui/input'
+import { Label } from '../components/ui/label'
+import { cn } from '../utils'
 
 type SP = Record<string, string | string[] | undefined>
 
@@ -77,45 +83,52 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
     return `${base}?${p.toString()}`
   }
 
+  const calStep = 'grid size-11 place-items-center rounded-full text-2xl text-primary no-underline hover:bg-muted'
+
   return (
-    <article className="detail">
+    <article className="pt-6 pb-16">
       <div className="wrap">
-        <Link className="back" href={href(locale)}>
+        <Link className="mb-5 inline-block font-medium before:content-['‹_']" href={href(locale)}>
           {d.back}
         </Link>
-        <header className="detail__head">
-          {areaName && <p className="stay-row__area">{areaName}</p>}
-          <h1 className="detail__title">{provider.name}</h1>
-          {provider.isDemo && <span className="badge">{d.demo}</span>}
-          {provider.shortDescription && <p className="detail__lede">{provider.shortDescription}</p>}
+        <header className="mb-6 grid justify-items-start gap-2">
+          {areaName && <p className="text-sm font-bold text-moss">{areaName}</p>}
+          <h1 className="text-4xl leading-[1.1] font-extrabold tracking-tight text-balance sm:text-5xl lg:text-6xl">{provider.name}</h1>
+          {provider.isDemo && <Badge variant="accent">{d.demo}</Badge>}
+          {provider.shortDescription && <p className="max-w-[60ch] text-xl text-muted-foreground">{provider.shortDescription}</p>}
         </header>
       </div>
 
-      <div className="wrap detail__gallery">
+      <div
+        className={cn(
+          'wrap mb-8 grid gap-2',
+          images.length > 1 ? 'h-60 sm:h-[clamp(220px,40vw,420px)] sm:grid-cols-[2fr_1fr] sm:grid-rows-2' : 'h-36 sm:h-48',
+        )}
+      >
         {images.length ? (
           images.slice(0, 3).map((img, i) => (
-            <div key={img.id} className={`detail__photo detail__photo--${i}`}>
-              <Image src={img.url!} alt={img.alt} fill sizes={i === 0 ? '(max-width: 700px) 100vw, 66vw' : '33vw'} priority={i === 0} />
+            <div key={img.id} className={cn('relative overflow-hidden rounded-md bg-indigo-tint', i === 0 ? 'sm:row-span-2' : 'hidden sm:block')}>
+              <Image src={img.url!} alt={img.alt} fill sizes={i === 0 ? '(max-width: 640px) 100vw, 66vw' : '33vw'} priority={i === 0} className="object-cover" />
             </div>
           ))
         ) : (
-          <div className="detail__photo detail__photo--0">
+          <div className="relative overflow-hidden rounded-md">
             <Placeholder label={areaName} />
           </div>
         )}
       </div>
 
-      <div className="wrap detail__grid">
-        <div className="detail__main">
+      <div className="wrap grid items-start gap-10 md:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid min-w-0 gap-10">
           {provider.description && (
-            <div className="prose">
+            <div className="max-w-[68ch] [&_p+p]:mt-3">
               <RichText data={provider.description as Parameters<typeof RichText>[0]['data']} />
             </div>
           )}
 
           <section aria-labelledby="rooms-title">
-            <h2 id="rooms-title" className="section-title">{d.rooms}</h2>
-            <ul className="rooms">
+            <h2 id="rooms-title" className="mb-5 text-2xl font-extrabold tracking-tight">{d.rooms}</h2>
+            <ul className="grid gap-2">
               {rooms.map((r) => (
                 <RoomRow key={r.id} r={r} locale={locale} selected={r.id === room?.id} link={`${query({ room: r.id })}#calendar`} />
               ))}
@@ -123,22 +136,22 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
           </section>
 
           {room && (
-            <section id="calendar" className="calendar" aria-labelledby="calendar-title">
-              <h2 id="calendar-title" className="section-title">{d.calendarTitle}</h2>
-              <p className="calendar__for">
-                {d.calendarFor} <strong>{room.name}</strong>
+            <Card id="calendar" role="region" className="gap-0 px-3 py-4 sm:p-5" aria-labelledby="calendar-title">
+              <h2 id="calendar-title" className="mb-1 text-2xl font-extrabold tracking-tight">{d.calendarTitle}</h2>
+              <p className="mb-4 text-muted-foreground">
+                {d.calendarFor} <strong className="text-foreground">{room.name}</strong>
               </p>
-              <div className="calendar__nav">
+              <div className="mb-3 flex items-center justify-between">
                 {month > firstMonth ? (
-                  <Link href={`${query({ month: prevMonth(month) })}#calendar`} aria-label={d.prevMonth} className="calendar__step">‹</Link>
+                  <Link href={`${query({ month: prevMonth(month) })}#calendar`} aria-label={d.prevMonth} className={calStep}>‹</Link>
                 ) : (
-                  <span className="calendar__step" aria-hidden="true" />
+                  <span className="size-11" aria-hidden="true" />
                 )}
-                <h3 className="calendar__month">{monthLabel(month, locale)}</h3>
+                <h3 className="text-xl font-extrabold">{monthLabel(month, locale)}</h3>
                 {month < lastMonth ? (
-                  <Link href={`${query({ month: nextMonth(month) })}#calendar`} aria-label={d.nextMonth} className="calendar__step">›</Link>
+                  <Link href={`${query({ month: nextMonth(month) })}#calendar`} aria-label={d.nextMonth} className={calStep}>›</Link>
                 ) : (
-                  <span className="calendar__step" aria-hidden="true" />
+                  <span className="size-11" aria-hidden="true" />
                 )}
               </div>
               <MonthGrid
@@ -150,51 +163,51 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
                 dayLink={(day) => `${query({ checkIn: day, checkOut: addDays(day, 1), qty })}#stay`}
               />
               <Legend locale={locale} />
-              <p className="note">{d.priceNote}</p>
-            </section>
+              <p className="mt-3 max-w-[65ch] text-sm text-muted-foreground">{d.priceNote}</p>
+            </Card>
           )}
         </div>
 
-        <aside id="stay" className="stay" aria-labelledby="stay-title">
-          <h2 id="stay-title" className="stay__title">{d.stayTitle}</h2>
-          <form method="get" action={`${base}#stay`} className="stay__form">
+        <Card id="stay" role="region" className="gap-0 border-t-[6px] border-t-primary px-3 py-4 sm:p-5 md:sticky md:top-4" aria-labelledby="stay-title">
+          <h2 id="stay-title" className="mb-4 text-xl font-extrabold">{d.stayTitle}</h2>
+          <form method="get" action={`${base}#stay`} className="grid grid-cols-2 gap-3">
             {room && <input type="hidden" name="room" value={room.id} />}
-            <label>
-              <span>{d.checkIn}</span>
-              <input type="date" name="checkIn" min={today} max={lastDay} defaultValue={checkIn} required />
-            </label>
-            <label>
-              <span>{d.checkOut}</span>
-              <input type="date" name="checkOut" min={addDays(today, 1)} max={addDays(lastDay, 1)} defaultValue={checkOut} required />
-            </label>
-            <label>
-              <span>{d.quantity}</span>
-              <input type="number" name="qty" min={1} max={10} defaultValue={qty} inputMode="numeric" />
-            </label>
-            <button type="submit" className="button">{d.showPrice}</button>
+            <div className="grid min-w-0 gap-1.5">
+              <Label htmlFor="checkIn">{d.checkIn}</Label>
+              <Input id="checkIn" className="px-2" type="date" name="checkIn" min={today} max={lastDay} defaultValue={checkIn} required />
+            </div>
+            <div className="grid min-w-0 gap-1.5">
+              <Label htmlFor="checkOut">{d.checkOut}</Label>
+              <Input id="checkOut" className="px-2" type="date" name="checkOut" min={addDays(today, 1)} max={addDays(lastDay, 1)} defaultValue={checkOut} required />
+            </div>
+            <div className="col-span-2 grid gap-1.5">
+              <Label htmlFor="qty">{d.quantity}</Label>
+              <Input id="qty" type="number" name="qty" min={1} max={10} defaultValue={qty} inputMode="numeric" />
+            </div>
+            <Button type="submit" className="col-span-2">{d.showPrice}</Button>
           </form>
-          {stay && !stay.ok && <p className="stay__error" role="alert">{d.stayError}</p>}
+          {stay && !stay.ok && <p className="mt-3 font-bold text-highlight" role="alert">{d.stayError}</p>}
           {stay?.ok && (
-            <div className="quotes" aria-live="polite">
-              <p className="quotes__range">
+            <div className="mt-5 border-t pt-4" aria-live="polite">
+              <p className="mb-2 font-bold">
                 {dayLabel(stay.from, locale)} – {dayLabel(stay.to, locale)} · {d.nights(nightsBetween(stay.from, stay.to).length)}
               </p>
-              <ul>
+              <ul className="grid gap-3">
                 {rooms.map((r) => {
                   const nights = stayQuotes[String(r.id)] ?? []
                   const min = nights.length ? Math.min(...nights.map((n) => n.available)) : 0
                   const ok = nights.length > 0 && min >= qty
                   const total = nights.reduce((s, n) => s + n.price, 0) * qty
                   return (
-                    <li key={r.id} className={ok ? 'quote' : 'quote quote--no'}>
-                      <span className="quote__name">{qty > 1 ? `${qty} × ${r.name}` : r.name}</span>
+                    <li key={r.id} className="grid gap-0.5">
+                      <span className="text-sm">{qty > 1 ? `${qty} × ${r.name}` : r.name}</span>
                       {ok ? (
                         <>
-                          <strong className="quote__total">{formatVND(total, locale)}</strong>
-                          <span className="quote__left">{d.available(shownUnits(min))}</span>
+                          <strong className="text-xl font-extrabold text-primary">{formatVND(total, locale)}</strong>
+                          <span className="text-sm text-moss">{d.available(shownUnits(min))}</span>
                         </>
                       ) : (
-                        <span className="quote__left">{d.notAvailable}</span>
+                        <span className="text-sm text-muted-foreground">{d.notAvailable}</span>
                       )}
                     </li>
                   )
@@ -202,17 +215,19 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
               </ul>
             </div>
           )}
-          {typeof provider.depositPercent === 'number' && <p className="note">{d.deposit(provider.depositPercent)}</p>}
-          <p className="note">{d.bookingSoon}</p>
-        </aside>
+          {typeof provider.depositPercent === 'number' && <p className="mt-3 text-sm text-muted-foreground">{d.deposit(provider.depositPercent)}</p>}
+          <p className="mt-3 text-sm text-muted-foreground">{d.bookingSoon}</p>
+        </Card>
       </div>
 
       {provider.amenities?.length ? (
-        <section className="wrap amenities" aria-labelledby="amenities-title">
-          <h2 id="amenities-title" className="section-title">{d.amenities}</h2>
-          <ul>
+        <section className="wrap mt-12" aria-labelledby="amenities-title">
+          <h2 id="amenities-title" className="mb-5 text-2xl font-extrabold tracking-tight">{d.amenities}</h2>
+          <ul className="flex flex-wrap gap-2">
             {provider.amenities.map((a) => (
-              <li key={a}>{d.amenity[a] ?? a}</li>
+              <li key={a}>
+                <Badge variant="outline" className="bg-card px-3.5 py-1.5 text-sm font-normal">{d.amenity[a] ?? a}</Badge>
+              </li>
             ))}
           </ul>
         </section>
@@ -223,26 +238,36 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
 
 function RoomRow({ r, locale, selected, link }: { r: RoomType; locale: Locale; selected: boolean; link: string }) {
   const d = t(locale)
-  const price = fromPrice(r)
   return (
-    <li className={selected ? 'room room--selected' : 'room'}>
+    <li
+      className={cn(
+        'flex flex-col items-start gap-1.5 rounded-md border-l-4 border-transparent bg-card px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4',
+        selected && 'border-highlight',
+      )}
+    >
       <div>
-        <h3 className="room__name">
-          <Link href={link} aria-current={selected ? 'true' : undefined}>{r.name}</Link>
+        <h3 className="font-bold">
+          <Link href={link} aria-current={selected ? 'true' : undefined} className="text-foreground">{r.name}</Link>
         </h3>
-        <p className="room__meta">
+        <p className="mt-0.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <span>{d.guests(r.capacity)}</span>
           {r.bedType && <span>{r.bedType}</span>}
           {r.breakfastIncluded && <span>{d.breakfast}</span>}
         </p>
       </div>
-      <p className="room__price">
-        <span className="stay-row__from">{d.from}</span> <strong>{formatVND(price, locale)}</strong>
-        <span className="stay-row__unit">{d.perNight}</span>
-      </p>
+      <FromPrice amount={fromPrice(r)} locale={locale} className="sm:text-right" />
     </li>
   )
 }
+
+/** Cell look per price tier: the darker the indigo, the higher the price. */
+const CELL_TONE = {
+  weekday: 'bg-card border-stone-2 text-foreground',
+  weekend: 'bg-indigo-tint border-indigo-tint text-foreground',
+  holiday: 'bg-primary border-primary text-primary-foreground',
+  override: 'bg-card border-2 border-primary text-foreground',
+  none: 'hatched border-stone-2 text-muted-foreground',
+} as const
 
 function MonthGrid({
   locale,
@@ -267,46 +292,57 @@ function MonthGrid({
   for (let day = first; day.startsWith(month); day = addDays(day, 1)) slots.push(day)
   while (slots.length % 7) slots.push(null)
   const weeks = Array.from({ length: slots.length / 7 }, (_, i) => slots.slice(i * 7, i * 7 + 7))
+  const base = 'grid h-full min-w-0 content-between overflow-hidden rounded-md border p-1 text-xs leading-tight no-underline sm:p-1.5'
 
   const cell = (day: string) => {
     const n = byDay.get(day)
     const dom = Number(day.slice(8))
     if (!n) {
       return (
-        <span className="cell cell--past">
-          <span className="cell__day">{dom}</span>
+        <span className={cn(base, 'border-dashed border-stone-2 text-stone-2')}>
+          <span className="font-bold">{dom}</span>
         </span>
       )
     }
     const left = shownUnits(n.available)
-    const inStay = selFrom && selTo && day >= selFrom && day < selTo
-    const cls = ['cell', `cell--${n.available > 0 ? n.kind : 'none'}`, n.available > 0 && n.available <= 2 ? 'cell--few' : '', inStay ? 'cell--stay' : '']
-      .filter(Boolean)
-      .join(' ')
+    const tone = n.available > 0 ? n.kind : 'none'
+    const few = n.available > 0 && n.available <= 2
+    const inStay = Boolean(selFrom && selTo && day >= selFrom && day < selTo)
+    const leftCls = cn(
+      'text-[0.7rem]',
+      tone === 'holiday' ? 'text-indigo-tint' : 'text-muted-foreground',
+      few && (tone === 'holiday' ? 'font-bold text-pink-200' : 'font-bold text-highlight'),
+      !few && tone !== 'none' && 'hidden sm:block',
+    )
+    const cls = cn(base, CELL_TONE[tone], inStay && 'shadow-[inset_0_-5px_0_var(--pink)]')
     if (n.available <= 0) {
       return (
         <span className={cls}>
-          <span className="cell__day">{dom}</span>
-          <span className="cell__left">{d.soldOut}</span>
+          <span className="font-bold">{dom}</span>
+          <span className={leftCls}>{d.soldOut}</span>
         </span>
       )
     }
     return (
-      <Link href={dayLink(day)} className={cls} aria-label={`${dayLabel(day, locale)}: ${formatVND(n.price, locale)}, ${d.roomsLeft(left)}`}>
-        <span className="cell__day" aria-hidden="true">{dom}</span>
-        <span className="cell__price" aria-hidden="true">{formatShortVND(n.price, locale)}</span>
-        <span className="cell__left" aria-hidden="true">{d.roomsLeft(left)}</span>
+      <Link
+        href={dayLink(day)}
+        className={cn(cls, 'hover:outline-2 hover:-outline-offset-1 hover:outline-indigo-2')}
+        aria-label={`${dayLabel(day, locale)}: ${formatVND(n.price, locale)}, ${d.roomsLeft(left)}`}
+      >
+        <span className="font-bold" aria-hidden="true">{dom}</span>
+        <span className="text-[0.7rem] font-extrabold tracking-tighter min-[360px]:text-[0.78rem] sm:text-[0.95rem]" aria-hidden="true">{formatShortVND(n.price, locale)}</span>
+        <span className={leftCls} aria-hidden="true">{d.roomsLeft(left)}</span>
       </Link>
     )
   }
 
   return (
-    <table className="month">
-      <caption className="visually-hidden">{monthLabel(month, locale)}</caption>
+    <table className="-mx-0.5 w-[calc(100%+4px)] table-fixed border-separate border-spacing-0.5 sm:-mx-1 sm:w-[calc(100%+8px)] sm:border-spacing-1">
+      <caption className="sr-only">{monthLabel(month, locale)}</caption>
       <thead>
         <tr>
           {d.weekdays.map((w) => (
-            <th key={w} scope="col" className="month__wd">{w}</th>
+            <th key={w} scope="col" className="pb-1.5 text-center text-sm font-bold text-muted-foreground">{w}</th>
           ))}
         </tr>
       </thead>
@@ -314,7 +350,7 @@ function MonthGrid({
         {weeks.map((week, i) => (
           <tr key={i}>
             {week.map((day, j) => (
-              <td key={day ?? `blank-${i}-${j}`}>{day ? cell(day) : null}</td>
+              <td key={day ?? `blank-${i}-${j}`} className="h-[58px] p-0 align-top sm:h-[72px]">{day ? cell(day) : null}</td>
             ))}
           </tr>
         ))}
@@ -326,10 +362,10 @@ function MonthGrid({
 function Legend({ locale }: { locale: Locale }) {
   const l = t(locale).legend
   return (
-    <ul className="legend">
+    <ul className="mt-4 mb-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
       {(['weekday', 'weekend', 'holiday', 'override', 'none'] as const).map((k) => (
-        <li key={k}>
-          <span className={`legend__swatch cell--${k}`} aria-hidden="true" />
+        <li key={k} className="flex items-center gap-1.5">
+          <span className={cn('inline-block size-[18px] rounded border', CELL_TONE[k])} aria-hidden="true" />
           {l[k]}
         </li>
       ))}

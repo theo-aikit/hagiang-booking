@@ -1,0 +1,115 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/*
+ * Only the public site imports this file (from the vi and en root layouts), so Tailwind's
+ * preflight never reaches the Payload admin, which has its own root layout.
+ *
+ * Palette from the loop itself: Hmong indigo dye, grey limestone, buckwheat-flower pink,
+ * terrace moss. Pink is the only accent and marks what is scarce or selected.
+ * shadcn/ui components read the semantic tokens (primary, muted, ring...).
+ */
+:root {
+  --radius: 0.75rem;
+  --indigo: #1f2a5c;
+  --indigo-2: #3a4784;
+  --indigo-tint: #d7dbec;
+  --stone: #e6e8e3;
+  --stone-2: #c3c8bf;
+  --pink: #c4336f;
+  --moss: #3f5e35;
+  --ink: #15182a;
+
+  --background: var(--stone);
+  --foreground: var(--ink);
+  --card: #ffffff;
+  --card-foreground: var(--ink);
+  --popover: #ffffff;
+  --popover-foreground: var(--ink);
+  --primary: var(--indigo);
+  --primary-foreground: #ffffff;
+  --secondary: var(--indigo-tint);
+  --secondary-foreground: var(--indigo);
+  --muted: var(--stone);
+  --muted-foreground: #555b66;
+  --accent: var(--stone);
+  --accent-foreground: var(--ink);
+  --destructive: #b42318;
+  --border: var(--stone-2);
+  --input: var(--stone-2);
+  --ring: var(--pink);
+}
+
+@theme inline {
+  --font-sans: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Brand names for the few places that need the palette directly. */
+  --color-indigo: var(--indigo);
+  --color-indigo-2: var(--indigo-2);
+  --color-indigo-tint: var(--indigo-tint);
+  --color-stone: var(--stone);
+  --color-stone-2: var(--stone-2);
+  --color-highlight: var(--pink);
+  --color-moss: var(--moss);
+  --color-ink: var(--ink);
+
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 2px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  a {
+    @apply underline-offset-4;
+  }
+  :focus-visible {
+    @apply outline-3 outline-offset-2 outline-highlight;
+  }
+}
+
+/* Karst skyline at the foot of the hero: limestone peaks rising into the indigo. */
+@utility karst-edge {
+  &::after {
+    content: '';
+    display: block;
+    height: 56px;
+    background: var(--stone);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 56' preserveAspectRatio='none'%3E%3Cpath d='M0%2056L0%2040L30%2018Q37%2013%2044%2020L62%2040L102%208Q110%202%20118%209L150%2044L172%2028Q180%2023%20187%2030L206%2046L252%2012Q261%205%20269%2013L306%2048L330%2030Q338%2025%20345%2032L368%2050L404%2020Q412%2014%20419%2021L450%2046L480%2030L480%2056Z'/%3E%3C/svg%3E") bottom / 100% 100% no-repeat;
+  }
+}
+
+/* Sold out: hatched like a stone wall. */
+@utility hatched {
+  background: repeating-linear-gradient(135deg, var(--stone) 0 6px, #fff 6px 12px);
+}
+
+@utility wrap {
+  width: min(1120px, 100% - 2.5rem);
+  margin-inline: auto;
+}
