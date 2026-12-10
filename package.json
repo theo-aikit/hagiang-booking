@@ -1,7 +1,7 @@
 {
   "name": "hagiang-booking",
   "version": "1.0.0",
-  "description": "Booking MVP for Ha Giang: homestays and Hanoi–Ha Giang buses",
+  "description": "Booking MVP for Ha Giang: homestays and Hanoi\u2013Ha Giang buses",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -18,7 +18,8 @@
     "test:int": "cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.config.mts",
     "seed": "cross-env NODE_OPTIONS=--no-deprecation payload run src/seed/index.ts",
     "migrate": "cross-env NODE_OPTIONS=--no-deprecation payload migrate",
-    "migrate:create": "cross-env NODE_OPTIONS=--no-deprecation payload migrate:create"
+    "migrate:create": "cross-env NODE_OPTIONS=--no-deprecation payload migrate:create",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@payloadcms/db-postgres": "3.95.0",
@@ -61,5 +62,6 @@
       "esbuild",
       "unrs-resolver"
     ]
-  }
+  },
+  "packageManager": "pnpm@10.28.0"
 }
