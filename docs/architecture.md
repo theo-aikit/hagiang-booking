@@ -15,7 +15,7 @@ Một ứng dụng Next.js 16 duy nhất chạy trên Vercel, gồm:
 
 ## Luồng đặt chỗ (request-to-book)
 
-Đã có (Ngày 4): giỏ hàng ở trình duyệt (`src/site/cart`, localStorage, giá chỉ để tham khảo), `POST /api/book` (`src/lib/booking.ts`), tra cứu `POST /api/booking/lookup` (`src/lib/lookup.ts`), VietQR tạo tại server (`src/lib/vietqr.ts`), hook đơn tự nhả hoặc chuyển chỗ theo trạng thái (`src/lib/holds.ts`). Trang: giỏ `/gio-hang` và `/en/cart`, tra cứu `/tra-cuu` và `/en/lookup`. Chưa có: cron hết hạn, thông báo cho nhân viên (Ngày 5).
+Đã có (Ngày 4): giỏ hàng ở trình duyệt (`src/site/cart`, localStorage, giá chỉ để tham khảo), `POST /api/book` (`src/lib/booking.ts`), tra cứu `POST /api/booking/lookup` (`src/lib/lookup.ts`), VietQR tạo tại server (`src/lib/vietqr.ts`), hook đơn tự nhả hoặc chuyển chỗ theo trạng thái (`src/lib/holds.ts`). Trang: giỏ `/gio-hang` và `/en/cart`, tra cứu `/tra-cuu` và `/en/lookup`. Ngày 5 thêm: luồng trạng thái và nhật ký nhân viên, thông báo Telegram, email cho khách, cron, bảng kê hoa hồng (xem dưới).
 
 - Giữ chỗ 24 giờ (`HOLD_HOURS`). Cọc mỗi dòng = tạm tính × `depositPercent` của đối tác, làm tròn tới 1.000đ.
 - Vé xe: khách nhập số người, server tính số cabin. Điểm đón phải là một điểm của tuyến; phụ thu điểm đón trả nhà xe, chưa cộng vào đơn.
@@ -31,6 +31,17 @@ Một ứng dụng Next.js 16 duy nhất chạy trên Vercel, gồm:
 
 Đơn quá `holdExpiresAt` chưa cọc: cron chuyển `expired` và nhả `held`.
 
+### Nhân viên xử lý đơn (Ngày 5)
+
+- Trạng thái chỉ đi theo `STATUS_FLOW` trong `src/collections/Bookings.ts`: bước kế tiếp, huỷ, hoặc hết hạn (đơn `deposited` chỉ huỷ hoặc hoàn thành, không hết hạn). Sai bước thì admin báo lỗi "Không chuyển được từ ... sang ...".
+- Mỗi lần đổi trạng thái tự thêm một dòng `staffLog`: "A → B (email nhân viên | Cron | Hệ thống)". Nhân viên thêm ghi chú qua ô "Thêm ghi chú vào nhật ký"; nhật ký không sửa hay xoá được.
+- Khi nhân viên chuyển đơn sang `confirmed_by_staff` hoặc `deposit_pending`, hạn giữ chỗ được đặt lại thành ít nhất 24 giờ kể từ lúc đó (`PAY_WINDOW_HOURS`), để khách có thời gian chuyển cọc.
+- Giá, cọc, % hoa hồng và tổng tiền trên đơn chỉ admin sửa được.
+- Trang danh sách đơn trong admin có ô đếm đơn đang mở theo trạng thái (bấm để lọc, sắp theo hạn giữ chỗ) và cảnh báo đơn hết hạn giữ chỗ trong 3 giờ tới (`src/admin/BookingQueue.tsx`).
+- Đơn mới: gửi Telegram vào nhóm nhân viên và email "đã nhận yêu cầu" cho khách (nếu có email). Đơn sang `deposit_pending`: email nhắc khách mở trang tra cứu để xem VietQR. Gửi sau khi trả phản hồi (`after()`), lỗi gửi chỉ ghi log, không làm hỏng đơn (`src/lib/notify.ts`).
+- Cron `GET /api/cron` mỗi giờ (`vercel.json`, `src/lib/cron.ts`): hết hạn đơn chưa cọc quá `holdExpiresAt` (qua hook nên tự nhả chỗ), gia hạn cửa sổ tồn chỗ 180 ngày (chỉ thêm ngày còn thiếu), xoá `rate_limits` cũ hơn 2 ngày. Chạy lại nhiều lần không sao.
+- Bảng kê hoa hồng (`src/lib/commission.ts`): nút "Tạo bảng kê" theo tháng trên danh sách `commission-statements`. Chỉ tính đơn `completed`; dòng thuộc tháng của ngày bắt đầu (`startDay`); dùng `commissionPercent` đã chốt trên dòng đơn. Bảng kê `draft` được tính lại, `sent`/`paid` giữ nguyên; nếu bảng kê đã gửi không còn khớp (đơn hoàn thành muộn) thì nút báo để lập bảng kê bổ sung. Tải CSV từng bảng kê để gửi đối tác.
+
 ```
 requested → confirmed_by_staff → deposit_pending → deposited → completed
      └──────────────┴──────────────────┴─→ expired / cancelled
@@ -40,7 +51,7 @@ requested → confirmed_by_staff → deposit_pending → deposited → completed
 
 - Một dòng `inventory` = một đơn vị bán được trong một ngày, khoá bởi `(sku, day)`.
 - `sku`: `room:<roomTypeId>` hoặc `bus:<routeId>:<cabin>:<outbound|return>`.
-- Hook `afterChange` của loại phòng / tuyến xe tạo sẵn 180 ngày tới và cập nhật `total`. Cửa sổ chưa tự gia hạn theo thời gian cho tới khi có cron Ngày 5.
+- Hook `afterChange` của loại phòng / tuyến xe tạo sẵn 180 ngày tới và cập nhật `total`. Cron mỗi giờ thêm các ngày còn thiếu để cửa sổ luôn đủ 180 ngày.
 - Postgres CHECK đảm bảo `held >= 0`, `sold >= 0`, `held + sold <= total`.
 - Mọi thay đổi `held`/`sold` phải nằm trong một transaction có kiểm tra `total - held - sold >= qty` (route đặt chỗ, Ngày 4).
 - `inventory` chỉ nhân viên đọc được. Trang web và `GET /api/availability/rooms` chỉ trả số chỗ còn đặt được (`total - held - sold`, 0 nếu `closed` hoặc chưa có dòng), không lộ `held`/`sold`/`total`. Số chỗ hiển thị bị chặn ở 5 ("còn 5+"), và `room-types.quantity` chỉ nhân viên đọc được, để khách không suy ra được số đã giữ và đã bán. Mỗi lần hỏi tối đa 20 loại phòng và 62 đêm, từ hôm nay tới hết cửa sổ 180 ngày (`src/lib/availability.ts`).

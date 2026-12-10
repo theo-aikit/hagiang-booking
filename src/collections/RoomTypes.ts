@@ -52,12 +52,25 @@ export const RoomTypes: CollectionConfig = {
     {
       type: 'row',
       fields: [
-        { name: 'weekdayPrice', type: 'number', required: true, min: 0, admin: { description: 'VND/đêm, CN–T5' } },
-        { name: 'weekendPrice', type: 'number', min: 0, admin: { description: 'VND/đêm, tối T6–T7' } },
-        { name: 'holidayPrice', type: 'number', min: 0, admin: { description: 'VND/đêm, ngày lễ' } },
+        { name: 'weekdayPrice', type: 'number', required: true, min: 1, admin: { description: 'VND/đêm, CN–T5' } },
+        { name: 'weekendPrice', type: 'number', min: 1, admin: { description: 'VND/đêm, tối T6–T7' } },
+        { name: 'holidayPrice', type: 'number', min: 1, admin: { description: 'VND/đêm, ngày lễ' } },
       ],
     },
-    { name: 'webDiscount', type: 'number', min: 0, defaultValue: 0, admin: { description: 'Giảm khi đặt trên web, VND/đêm' } },
+    {
+      name: 'webDiscount',
+      type: 'number',
+      min: 0,
+      defaultValue: 0,
+      admin: { description: 'Giảm khi đặt trên web, VND/đêm. Phải nhỏ hơn mọi mức giá.' },
+      // A discount at or above a price makes that night free on the web (issue #16).
+      validate: (v: unknown, { siblingData }: { siblingData: Record<string, unknown> }) => {
+        if (typeof v !== 'number' || v <= 0) return true
+        const prices = [siblingData?.weekdayPrice, siblingData?.weekendPrice, siblingData?.holidayPrice].filter((p): p is number => typeof p === 'number')
+        const lowest = Math.min(...prices)
+        return prices.length && v >= lowest ? `Giảm giá web (${v}) phải nhỏ hơn giá thấp nhất (${lowest})` : true
+      },
+    },
     { name: 'breakfastIncluded', type: 'checkbox', defaultValue: false },
     { name: 'tags', type: 'text', hasMany: true, localized: true },
     { name: 'images', type: 'upload', relationTo: 'media', hasMany: true },

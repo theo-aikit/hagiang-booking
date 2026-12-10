@@ -15,6 +15,9 @@ importers:
       '@payloadcms/db-postgres':
         specifier: 3.95.0
         version: 3.95.0(payload@3.95.0(graphql@16.15.0)(typescript@5.7.3))
+      '@payloadcms/email-resend':
+        specifier: 3.95.0
+        version: 3.95.0(payload@3.95.0(graphql@16.15.0)(typescript@5.7.3))
       '@payloadcms/next':
         specifier: 3.95.0
         version: 3.95.0(@types/react@19.2.14)(graphql@16.15.0)(monaco-editor@0.58.0)(next@16.4.6(@babel/core@7.29.17)(@playwright/test@1.63.0)(@types/node@22.19.9)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(sass@1.77.4))(payload@3.95.0(graphql@16.15.0)(typescript@5.7.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.7.3)
@@ -1470,6 +1473,12 @@ packages:
 
   '@payloadcms/drizzle@3.95.0':
     resolution: {integrity: sha512-fkXfV33ORZ1PGwRkmL30MSBwKVTL4yo11RUTwuEUUjTY0Rdj4NzvRkl6B2CvCuIjd69jfMipRqcOHwOCH5+Xaw==}
+    peerDependencies:
+      payload: 3.95.0
+
+  '@payloadcms/email-resend@3.95.0':
+    resolution: {integrity: sha512-OM4YrcRo8IhjGgX9YQKrklUbsnbwkLlmc8RAmCP9NdvfKc0ctAcXjZLYWzdhA95KyP3D23ho+gYN14jsMJ9RWA==}
+    engines: {node: ^22.23.5 || ^24.22.3 || >=26.13.1}
     peerDependencies:
       payload: 3.95.0
 
@@ -6413,6 +6422,10 @@ snapshots:
       - prisma
       - sql.js
       - sqlite3
+
+  '@payloadcms/email-resend@3.95.0(payload@3.95.0(graphql@16.15.0)(typescript@5.7.3))':
+    dependencies:
+      payload: 3.95.0(graphql@16.15.0)(typescript@5.7.3)
 
   '@payloadcms/graphql@3.95.0(graphql@16.15.0)(payload@3.95.0(graphql@16.15.0)(typescript@5.7.3))(typescript@5.7.3)':
     dependencies:

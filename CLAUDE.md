@@ -9,7 +9,7 @@ Read README.md, docs/architecture.md and docs/security.md first. Record big deci
 - Public visitors never read `bookings`, `deposits`, `commission-statements`, provider `contact` or `commissionPercent`. Public booking creation goes through a custom route, not the REST collection endpoint.
 - Deposits are paid straight to the partner (partner bank fields + VietQR). The platform does not hold money. Provider `bank` is staff-only; the booking route reveals it to the guest only after staff confirm.
 - Public reads of room types / bus routes are limited to active products of active providers (`activeProductRead`).
-- Inventory rows are created by RoomTypes/BusRoutes `afterChange` hooks (rolling 180 days, `src/lib/inventory.ts`). Nothing extends the window over time yet: add a daily cron on Day 5. A Postgres CHECK enforces `held >= 0, sold >= 0, held + sold <= total`.
+- Inventory rows are created by RoomTypes/BusRoutes `afterChange` hooks (rolling 180 days, `src/lib/inventory.ts`). The hourly cron (`/api/cron`, `src/lib/cron.ts`) adds missing days. A Postgres CHECK enforces `held >= 0, sold >= 0, held + sold <= total`.
 - Bus units: 1 inventory unit = 1 cabin; prices are per cabin (`personsPerCabin` says how many people fit). A round-trip line uses `fareType: round_trip`, `sku` = outbound sku, `startDay` = going date, `endDay` = return date; hold both directions.
 - Booking lines snapshot `commissionPercent` at booking time; commission statements must use the snapshot.
 - Migrations run at build (`vercel.json`), not at runtime. Preview deployments must use a separate Neon branch.
@@ -29,8 +29,8 @@ Read README.md, docs/architecture.md and docs/security.md first. Record big deci
 - [x] Day 2: homestay list + detail pages, per-day price calendar (weekday/weekend/holiday, inventory priceOverride), vi/en routes (`/` and `/en`)
 - [x] Day 3: bus pages: operator comparison, pickup points, one-way/round trip, seats left per trip
 - [x] Day 4: cart with multiple lines (several homestays along the loop + bus tickets), `POST /api/book` with transactional hold, booking code, lookup by code + phone, VietQR per partner
-- [ ] Day 5: staff workflow in admin (status changes, staff log), Telegram notification, confirmation email, cron to expire unpaid holds and release inventory and to extend the inventory window, monthly commission statements
-- Booking status drives inventory through `bookings` hooks (`inventoryState`): never change `held`/`sold` elsewhere. The Day 5 expiry cron must only expire `requested`, `confirmed_by_staff`, `deposit_pending` (never `deposited`), and should purge old `rate_limits` rows.
+- [x] Day 5: staff workflow in admin (status changes, staff log), Telegram notification, confirmation email, cron to expire unpaid holds and release inventory and to extend the inventory window, monthly commission statements
+- Booking status drives inventory through `bookings` hooks (`inventoryState`): never change `held`/`sold` elsewhere. Status changes follow `STATUS_FLOW` and are logged in `staffLog`; set `context.actor` for non-staff changes. The expiry cron only expires `requested`, `confirmed_by_staff`, `deposit_pending` (never `deposited`). Notifications never throw and Telegram carries no guest PII.
 - [ ] Day 6: guide/attraction pages from `posts`, SEO (metadata, sitemap, Open Graph)
 - [ ] Day 7: mobile QA, full end-to-end combo booking (bus + 3 nights), launch on real domain
 Cut order if late: commission statements, then guides, then multi-night multi-homestay carts.

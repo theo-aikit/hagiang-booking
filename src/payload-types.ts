@@ -205,6 +205,10 @@ export interface Booking {
    * Phiên bản lời đồng ý khách đã thấy
    */
   consentVersion?: string | null;
+  /**
+   * Lưu đơn để ghi vào nhật ký (kèm email của bạn). Nhật ký không sửa hay xoá được.
+   */
+  addNote?: string | null;
   staffLog?:
     | {
         at?: string | null;
@@ -426,7 +430,7 @@ export interface RoomType {
    */
   holidayPrice?: number | null;
   /**
-   * Giảm khi đặt trên web, VND/đêm
+   * Giảm khi đặt trên web, VND/đêm. Phải nhỏ hơn mọi mức giá.
    */
   webDiscount?: number | null;
   breakfastIncluded?: boolean | null;
@@ -547,6 +551,9 @@ export interface CommissionStatement {
   month: string;
   bookingsCount?: number | null;
   grossAmount?: number | null;
+  /**
+   * Trống nếu các dòng có % khác nhau; xem CSV
+   */
   commissionPercent?: number | null;
   commissionAmount?: number | null;
   status?: ('draft' | 'sent' | 'paid') | null;
@@ -569,7 +576,7 @@ export interface Inventory {
   held: number;
   sold: number;
   /**
-   * Ghi đè giá cho ngày này
+   * Ghi đè giá cho ngày này (để trống nếu không ghi đè; muốn ngừng bán thì dùng "Đóng bán")
    */
   priceOverride?: number | null;
   /**
@@ -814,6 +821,7 @@ export interface BookingsSelect<T extends boolean = true> {
   customerNote?: T;
   consentAt?: T;
   consentVersion?: T;
+  addNote?: T;
   staffLog?:
     | T
     | {

@@ -1,8 +1,9 @@
 import { randomInt } from 'node:crypto'
-import { APIError, type CollectionBeforeChangeHook, type CollectionBeforeDeleteHook, type CollectionConfig } from 'payload'
+import { APIError, type CollectionAfterChangeHook, type CollectionBeforeChangeHook, type CollectionBeforeDeleteHook, type CollectionConfig } from 'payload'
 import { isAdmin, isStaff } from '../lib/access'
 import { sql } from '@payloadcms/db-postgres'
 import { holdsToSold, inTransaction, lineHolds, mergeHolds, releaseHolds, releaseSold, txFor, type Hold, type HoldLine } from '../lib/holds'
+import { afterResponse, sendGuestEmail } from '../lib/notify'
 import { busSku, roomSku } from '../lib/sku'
 import { isValidDay, validateDay } from '../lib/validate'
 
@@ -37,6 +38,22 @@ export const INVENTORY_STATES = [
 type InventoryState = (typeof INVENTORY_STATES)[number]['value']
 
 const RELEASE_STATUSES = new Set(['cancelled', 'expired'])
+
+/**
+ * Allowed status changes (issue #31). Forward one step at a time; unpaid bookings can expire or be
+ * cancelled; a deposited booking can still be cancelled (units go back); expired, cancelled and
+ * completed are final.
+ */
+export const STATUS_FLOW: Record<string, readonly string[]> = {
+  requested: ['confirmed_by_staff', 'cancelled', 'expired'],
+  confirmed_by_staff: ['deposit_pending', 'cancelled', 'expired'],
+  deposit_pending: ['deposited', 'cancelled', 'expired'],
+  deposited: ['completed', 'cancelled'],
+  completed: [],
+  expired: [],
+  cancelled: [],
+}
+const statusLabel = (v: string) => BOOKING_STATUSES.find((s) => s.value === v)?.label ?? v
 const SOLD_STATUSES = new Set(['deposited', 'completed'])
 
 const relId = (v: unknown): number | string | undefined =>
@@ -107,8 +124,28 @@ const checkItems: CollectionBeforeChangeHook = async ({ data, originalDoc, opera
  * `inventoryState` is owned by this hook; values sent by clients are ignored.
  * Runs inside the operation's transaction, so the counters and the booking change together.
  */
+/** Hours the guest has to pay the deposit, counted from staff confirmation or the deposit request. */
+export const PAY_WINDOW_HOURS = 24
+
+type Money = { id?: string | null; subtotal?: number | null; deposit?: number | null; commissionPercent?: number | null }
+const moneyKey = (items: unknown) =>
+  JSON.stringify(((items ?? []) as Money[]).map((i) => [i.id ?? null, i.subtotal ?? null, i.deposit ?? null, i.commissionPercent ?? null]))
+const moneyChanged = (originalDoc: Record<string, unknown> | undefined, data: Record<string, unknown>) =>
+  (data.items !== undefined && moneyKey(data.items) !== moneyKey(originalDoc?.items)) ||
+  (data.total !== undefined && data.total !== originalDoc?.total) ||
+  (data.depositTotal !== undefined && (data.depositTotal ?? null) !== (originalDoc?.depositTotal ?? null))
+
 const syncInventory: CollectionBeforeChangeHook = async ({ data, originalDoc, operation, req }) => {
+  const who = (req.user as { email?: string } | null)?.email ?? (req.context?.actor as string | undefined) ?? 'Hệ thống'
+  // Nobody edits the log directly: it is the original log plus server-written entries (issue #31).
+  const log: { at?: string | null; note: string }[] = [...((originalDoc?.staffLog ?? []) as { at?: string | null; note: string }[])]
+  const addNote = typeof data.addNote === 'string' ? data.addNote.trim().slice(0, 2000) : ''
+  if (addNote) log.push({ at: new Date().toISOString(), note: `${addNote} (${who})` })
+  data.staffLog = log
+  delete data.addNote
   if (operation === 'create') {
+    if (data.status && data.status !== 'requested')
+      throw new APIError('Đơn mới phải bắt đầu ở "Mới gửi yêu cầu", rồi chuyển từng bước.', 400, undefined, true)
     data.inventoryState = req.context?.bookingHold === true ? 'held' : 'none'
     return data
   }
@@ -116,9 +153,34 @@ const syncInventory: CollectionBeforeChangeHook = async ({ data, originalDoc, op
   const tx = await txFor(req.payload, req)
   // Lock the booking row and read the state under the lock, so two concurrent status changes
   // (staff + expiry cron) cannot both release or sell the same units.
-  const locked = await tx.execute(sql`SELECT "inventory_state" FROM "bookings" WHERE "id" = ${originalDoc?.id} FOR UPDATE`)
-  const before = ((locked.rows[0] as { inventory_state?: string } | undefined)?.inventory_state ?? 'none') as InventoryState
-  const status = (data.status ?? originalDoc?.status) as string
+  const locked = await tx.execute(sql`SELECT "status", "inventory_state" FROM "bookings" WHERE "id" = ${originalDoc?.id} FOR UPDATE`)
+  const row = locked.rows[0] as { status?: string; inventory_state?: string } | undefined
+  const before = (row?.inventory_state ?? 'none') as InventoryState
+  const fromStatus = row?.status ?? (originalDoc?.status as string)
+  const status = (data.status ?? fromStatus) as string
+  if (status !== fromStatus) {
+    if (!(STATUS_FLOW[fromStatus] ?? []).includes(status))
+      throw new APIError(
+        `Không chuyển được từ "${statusLabel(fromStatus)}" sang "${statusLabel(status)}". Được chuyển sang: ${
+          (STATUS_FLOW[fromStatus] ?? []).map(statusLabel).join(', ') || 'không trạng thái nào (đơn đã kết thúc)'
+        }.`,
+        400,
+        undefined,
+        true,
+      )
+    // Staff log entry for every status change (issue #31). The cron passes context.actor.
+    log.push({ at: new Date().toISOString(), note: `${statusLabel(fromStatus)} → ${statusLabel(status)} (${who})` })
+    // The guest gets time to pay once staff have confirmed: the 24h request hold must not expire
+    // a booking right after the deposit email went out.
+    if (status === 'confirmed_by_staff' || status === 'deposit_pending') {
+      const extended = Date.now() + PAY_WINDOW_HOURS * 3600_000
+      const current = data.holdExpiresAt ?? originalDoc?.holdExpiresAt
+      if (!current || new Date(current as string).getTime() < extended) data.holdExpiresAt = new Date(extended).toISOString()
+    }
+  }
+  // Money on booking lines is a snapshot (commission statements bill from it): only admins may correct it.
+  if ((req.user as { role?: string } | null)?.role !== 'admin' && moneyChanged(originalDoc, data))
+    throw new APIError('Chỉ quản trị viên được sửa giá, cọc hoặc % hoa hồng đã chốt trên đơn.', 400, undefined, true)
   const oldHolds = holdsOf(originalDoc?.items)
   const newHolds = holdsOf(data.items ?? originalDoc?.items)
   let next: InventoryState = before
@@ -152,6 +214,13 @@ const assignCode: CollectionBeforeChangeHook = async ({ data, operation, req }) 
   return data
 }
 
+/** Guest email when staff confirm and the deposit is due (issue #33). */
+const emailOnDepositPending: CollectionAfterChangeHook = async ({ doc, previousDoc, operation, req }) => {
+  if (operation === 'update' && doc.status === 'deposit_pending' && previousDoc?.status !== 'deposit_pending')
+    await afterResponse(() => sendGuestEmail(req.payload, doc, 'deposit_pending'))
+  return doc
+}
+
 /** Deleting a booking that still holds or sold units would leak them: cancel it first. */
 const refuseDeleteWithUnits: CollectionBeforeDeleteHook = async ({ id, req }) => {
   const b = await req.payload.findByID({ collection: 'bookings', id, depth: 0, overrideAccess: true, req, select: { inventoryState: true } })
@@ -165,15 +234,18 @@ export const Bookings: CollectionConfig = {
   admin: {
     useAsTitle: 'code',
     group: 'Đặt chỗ',
-    defaultColumns: ['code', 'customerName', 'phone', 'status', 'total', 'createdAt'],
+    defaultColumns: ['code', 'status', 'customerName', 'phone', 'total', 'holdExpiresAt', 'createdAt'],
+    components: { beforeList: ['/admin/BookingQueue#BookingQueue'] },
     listSearchableFields: ['code', 'phone', 'customerName'],
   },
+  defaultSort: '-createdAt',
   // Public creation goes through the custom booking API (Day 4), not the REST endpoint.
   // Delete is admin-only: cancel instead (status `cancelled` releases the units). Deleting a booking
   // that has deposits fails on the foreign key by design.
   access: { read: isStaff, create: isStaff, update: isStaff, delete: isAdmin },
   hooks: {
     beforeChange: [checkItems, syncInventory, assignCode],
+    afterChange: [emailOnDepositPending],
     beforeDelete: [refuseDeleteWithUnits],
   },
   fields: [
@@ -326,9 +398,18 @@ export const Bookings: CollectionConfig = {
     },
     { name: 'consentVersion', type: 'text', admin: { readOnly: true, description: 'Phiên bản lời đồng ý khách đã thấy' } },
     {
+      name: 'addNote',
+      type: 'textarea',
+      virtual: true,
+      label: 'Thêm ghi chú vào nhật ký',
+      // Virtual fields are read-only in the admin unless told otherwise.
+      admin: { readOnly: false, description: 'Lưu đơn để ghi vào nhật ký (kèm email của bạn). Nhật ký không sửa hay xoá được.' },
+    },
+    {
       name: 'staffLog',
       type: 'array',
       labels: { singular: 'Ghi chú', plural: 'Nhật ký xử lý' },
+      admin: { readOnly: true },
       fields: [
         { name: 'at', type: 'date', defaultValue: () => new Date().toISOString() },
         { name: 'note', type: 'textarea', required: true },
