@@ -1,13 +1,27 @@
 import type { CollectionConfig } from 'payload'
-import { isAdmin } from '../lib/access'
+import { adminOrSelf, isAdmin } from '../lib/access'
 
 export const Users: CollectionConfig = {
   slug: 'users',
   admin: { useAsTitle: 'email', group: 'Hệ thống' },
   auth: true,
   access: {
+    read: adminOrSelf,
+    update: adminOrSelf,
     create: isAdmin,
     delete: isAdmin,
+  },
+  hooks: {
+    beforeChange: [
+      // The very first account (created from /admin on a fresh deploy) becomes admin.
+      async ({ data, operation, req }) => {
+        if (operation === 'create') {
+          const { totalDocs } = await req.payload.count({ collection: 'users', overrideAccess: true, req })
+          if (totalDocs === 0) data.role = 'admin'
+        }
+        return data
+      },
+    ],
   },
   fields: [
     { name: 'name', type: 'text' },
@@ -20,7 +34,10 @@ export const Users: CollectionConfig = {
         { label: 'Quản trị', value: 'admin' },
         { label: 'Nhân viên', value: 'staff' },
       ],
-      access: { update: ({ req: { user } }) => (user as { role?: string } | null)?.role === 'admin' },
+      access: {
+        create: ({ req: { user } }) => (user as { role?: string } | null)?.role === 'admin',
+        update: ({ req: { user } }) => (user as { role?: string } | null)?.role === 'admin',
+      },
     },
   ],
 }

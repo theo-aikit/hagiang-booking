@@ -1,5 +1,7 @@
+import { randomInt } from 'node:crypto'
 import type { CollectionConfig } from 'payload'
 import { isStaff } from '../lib/access'
+import { isValidDay, validateDay } from '../lib/validate'
 
 export const BOOKING_STATUSES = [
   { label: 'Mới gửi yêu cầu', value: 'requested' },
@@ -13,7 +15,7 @@ export const BOOKING_STATUSES = [
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 const randomCode = (len = 6) =>
-  Array.from({ length: len }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join('')
+  Array.from({ length: len }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('')
 
 type Item = { kind?: string }
 export const bookingPrefix = (items: Item[] = []): string => {
@@ -36,9 +38,22 @@ export const Bookings: CollectionConfig = {
   access: { read: isStaff, create: isStaff, update: isStaff, delete: isStaff },
   hooks: {
     beforeChange: [
-      ({ data, operation }) => {
+      async ({ data, operation, req }) => {
         if (operation === 'create' && !data.code) {
-          data.code = `${bookingPrefix(data.items)}-${randomCode()}`
+          // 32^6 ≈ 1e9 codes; retry on the rare collision instead of failing on the unique index.
+          for (let i = 0; i < 5; i++) {
+            const code = `${bookingPrefix(data.items)}-${randomCode()}`
+            const { totalDocs } = await req.payload.count({
+              collection: 'bookings',
+              where: { code: { equals: code } },
+              overrideAccess: true,
+              req,
+            })
+            if (!totalDocs) {
+              data.code = code
+              break
+            }
+          }
         }
         return data
       },
@@ -100,18 +115,65 @@ export const Bookings: CollectionConfig = {
         {
           type: 'row',
           fields: [
-            { name: 'startDay', type: 'text', required: true, admin: { description: 'Nhận phòng / ngày đi, YYYY-MM-DD' } },
-            { name: 'endDay', type: 'text', admin: { description: 'Trả phòng, YYYY-MM-DD (phòng)' } },
-            { name: 'quantity', type: 'number', required: true, min: 1, defaultValue: 1 },
+            {
+              name: 'startDay',
+              type: 'text',
+              required: true,
+              validate: (v: unknown) => validateDay(v, { required: true }),
+              admin: { description: 'Nhận phòng / ngày đi, YYYY-MM-DD' },
+            },
+            {
+              name: 'endDay',
+              type: 'text',
+              validate: (v: unknown, { siblingData }: { siblingData: Record<string, unknown> }) => {
+                const base = validateDay(v, { required: siblingData?.kind === 'room' })
+                if (base !== true) return base
+                if (isValidDay(v) && isValidDay(siblingData?.startDay) && v <= siblingData.startDay)
+                  return 'Ngày trả phòng / ngày về phải sau ngày bắt đầu'
+                return true
+              },
+              admin: { description: 'Trả phòng (phòng) hoặc ngày về (vé khứ hồi), YYYY-MM-DD' },
+            },
+            {
+              name: 'quantity',
+              type: 'number',
+              required: true,
+              min: 1,
+              defaultValue: 1,
+              admin: { description: 'Số phòng (phòng) hoặc số cabin (xe), không phải số người' },
+            },
           ],
         },
-        { name: 'pickupPoint', type: 'text', admin: { condition: (_, s) => s?.kind === 'bus' } },
+        {
+          type: 'row',
+          admin: { condition: (_, s) => s?.kind === 'bus' },
+          fields: [
+            { name: 'cabinKind', type: 'text' },
+            {
+              name: 'fareType',
+              type: 'select',
+              defaultValue: 'one_way',
+              options: [
+                { label: 'Một chiều', value: 'one_way' },
+                { label: 'Khứ hồi', value: 'round_trip' },
+              ],
+            },
+            { name: 'pickupPoint', type: 'text' },
+          ],
+        },
         { name: 'label', type: 'text', admin: { description: 'Mô tả hiển thị cho khách' } },
         {
           type: 'row',
           fields: [
             { name: 'subtotal', type: 'number', required: true, min: 0 },
             { name: 'deposit', type: 'number', min: 0 },
+            {
+              name: 'commissionPercent',
+              type: 'number',
+              min: 0,
+              max: 100,
+              admin: { description: 'Chốt % hoa hồng của đối tác lúc đặt' },
+            },
           ],
         },
       ],

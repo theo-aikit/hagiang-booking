@@ -19,7 +19,6 @@ import { Deposits } from './collections/Deposits'
 import { CommissionStatements } from './collections/CommissionStatements'
 import { Posts } from './collections/Posts'
 import { storagePlugins } from './lib/storage'
-import { migrations } from './migrations'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -57,11 +56,11 @@ export default buildConfig({
   secret: process.env.PAYLOAD_SECRET || '',
   typescript: { outputFile: path.resolve(dirname, 'payload-types.ts') },
   db: postgresAdapter({
-    pool: { connectionString: process.env.DATABASE_URL || '' },
+    // On Vercel use Neon's -pooler connection string; keep the per-instance pool small.
+    pool: { connectionString: process.env.DATABASE_URL || '', max: Number(process.env.DB_POOL_MAX || 5) },
     // Schema changes always go through migrations (pnpm migrate:create, pnpm migrate).
     // Set DB_PUSH=true only on a throwaway local DB for quick experiments.
     push: process.env.DB_PUSH === 'true',
-    prodMigrations: migrations,
   }),
   sharp,
   plugins: [...storagePlugins()],

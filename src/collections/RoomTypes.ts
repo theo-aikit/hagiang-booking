@@ -1,5 +1,7 @@
 import type { CollectionConfig } from 'payload'
-import { isStaff, publicRead } from '../lib/access'
+import { activeProductRead, isStaff } from '../lib/access'
+import { syncInventory } from '../lib/inventory'
+import { roomSku } from '../lib/sku'
 
 export const RoomTypes: CollectionConfig = {
   slug: 'room-types',
@@ -9,7 +11,14 @@ export const RoomTypes: CollectionConfig = {
     group: 'Đối tác & sản phẩm',
     defaultColumns: ['name', 'provider', 'capacity', 'quantity', 'weekdayPrice'],
   },
-  access: { read: publicRead, create: isStaff, update: isStaff, delete: isStaff },
+  access: { read: activeProductRead('provider'), create: isStaff, update: isStaff, delete: isStaff },
+  hooks: {
+    afterChange: [
+      async ({ doc, req }) => {
+        await syncInventory(req.payload, roomSku(doc.id), doc.active === false ? 0 : doc.quantity, req)
+      },
+    ],
+  },
   fields: [
     {
       name: 'provider',
@@ -24,7 +33,7 @@ export const RoomTypes: CollectionConfig = {
     {
       type: 'row',
       fields: [
-        { name: 'capacity', type: 'number', required: true, min: 1, defaultValue: 2 },
+        { name: 'capacity', type: 'number', required: true, min: 1, defaultValue: 2, admin: { description: 'Số khách tối đa mỗi phòng (dorm: 1)' } },
         { name: 'quantity', type: 'number', required: true, min: 1, defaultValue: 1, admin: { description: 'Số phòng cùng loại' } },
         { name: 'bedType', type: 'text' },
       ],

@@ -1,7 +1,7 @@
 import type { CollectionConfig } from 'payload'
 import { geoField } from '../fields/geo'
 import { slugField } from '../fields/slug'
-import { isStaff } from '../lib/access'
+import { isStaff, staffOnlyField } from '../lib/access'
 
 export const PROVIDER_TYPES = [
   { label: 'Homestay', value: 'homestay' },
@@ -71,7 +71,7 @@ export const Providers: CollectionConfig = {
             {
               name: 'contact',
               type: 'group',
-              access: { read: ({ req: { user } }) => Boolean(user) },
+              access: { read: staffOnlyField },
               fields: [
                 { name: 'ownerName', type: 'text' },
                 { name: 'phone', type: 'text' },
@@ -87,6 +87,8 @@ export const Providers: CollectionConfig = {
             {
               name: 'bank',
               type: 'group',
+              // Shown to a guest only through the booking route, after staff confirm the request.
+              access: { read: staffOnlyField },
               admin: { description: 'Khách cọc thẳng vào tài khoản này qua VietQR' },
               fields: [
                 { name: 'bankBin', type: 'text', admin: { description: 'Mã BIN ngân hàng (VietQR), ví dụ 970436' } },
@@ -106,7 +108,7 @@ export const Providers: CollectionConfig = {
               type: 'number',
               min: 0,
               max: 100,
-              access: { read: ({ req: { user } }) => Boolean(user) },
+              access: { read: staffOnlyField },
               admin: { description: 'Mức % do kế hoạch kinh doanh quyết định' },
             },
             { name: 'cancellationPolicy', type: 'relationship', relationTo: 'cancellation-policies' },

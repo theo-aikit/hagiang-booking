@@ -1,5 +1,6 @@
 import type { CollectionConfig } from 'payload'
 import { isStaff } from '../lib/access'
+import { validateMonth } from '../lib/validate'
 
 export const CommissionStatements: CollectionConfig = {
   slug: 'commission-statements',
@@ -9,7 +10,7 @@ export const CommissionStatements: CollectionConfig = {
   indexes: [{ fields: ['provider', 'month'], unique: true }],
   fields: [
     { name: 'provider', type: 'relationship', relationTo: 'providers', required: true },
-    { name: 'month', type: 'text', required: true, admin: { description: 'YYYY-MM' } },
+    { name: 'month', type: 'text', required: true, validate: validateMonth, admin: { description: 'YYYY-MM' } },
     {
       type: 'row',
       fields: [

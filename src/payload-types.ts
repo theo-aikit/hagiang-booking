@@ -165,10 +165,15 @@ export interface Booking {
      */
     startDay: string;
     /**
-     * Trả phòng, YYYY-MM-DD (phòng)
+     * Trả phòng (phòng) hoặc ngày về (vé khứ hồi), YYYY-MM-DD
      */
     endDay?: string | null;
+    /**
+     * Số phòng (phòng) hoặc số cabin (xe), không phải số người
+     */
     quantity: number;
+    cabinKind?: string | null;
+    fareType?: ('one_way' | 'round_trip') | null;
     pickupPoint?: string | null;
     /**
      * Mô tả hiển thị cho khách
@@ -176,6 +181,10 @@ export interface Booking {
     label?: string | null;
     subtotal: number;
     deposit?: number | null;
+    /**
+     * Chốt % hoa hồng của đối tác lúc đặt
+     */
+    commissionPercent?: number | null;
     id?: string | null;
   }[];
   total: number;
@@ -379,6 +388,9 @@ export interface RoomType {
   provider: number | Provider;
   name: string;
   active?: boolean | null;
+  /**
+   * Số khách tối đa mỗi phòng (dorm: 1)
+   */
   capacity: number;
   /**
    * Số phòng cùng loại
@@ -433,13 +445,17 @@ export interface BusRoute {
   durationHours?: number | null;
   cabins: {
     kind: 'single' | 'double' | 'sleeper' | 'limousine';
-    seatsPerTrip: number;
     /**
-     * VND/người
+     * Số cabin bán mỗi chuyến (1 cabin = 1 đơn vị tồn)
+     */
+    seatsPerTrip: number;
+    personsPerCabin: number;
+    /**
+     * VND/cabin/chiều
      */
     oneWayPrice: number;
     /**
-     * VND/người
+     * VND/cabin, khứ hồi
      */
     roundTripPrice?: number | null;
     id?: string | null;
@@ -534,6 +550,9 @@ export interface Inventory {
   sku: string;
   day: string;
   total: number;
+  /**
+   * Do hệ thống đặt chỗ cập nhật
+   */
   held: number;
   sold: number;
   /**
@@ -750,10 +769,13 @@ export interface BookingsSelect<T extends boolean = true> {
         startDay?: T;
         endDay?: T;
         quantity?: T;
+        cabinKind?: T;
+        fareType?: T;
         pickupPoint?: T;
         label?: T;
         subtotal?: T;
         deposit?: T;
+        commissionPercent?: T;
         id?: T;
       };
   total?: T;
@@ -898,6 +920,7 @@ export interface BusRoutesSelect<T extends boolean = true> {
     | {
         kind?: T;
         seatsPerTrip?: T;
+        personsPerCabin?: T;
         oneWayPrice?: T;
         roundTripPrice?: T;
         id?: T;

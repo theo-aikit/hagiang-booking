@@ -28,15 +28,17 @@ pnpm migrate
 pnpm generate:types
 ```
 
-Trên Vercel, migration chưa chạy sẽ tự chạy khi app khởi động (`prodMigrations`).
+Trên Vercel, `vercel.json` chạy `pnpm migrate && pnpm build`, nên migration chạy một lần ở bước build chứ không chạy khi app khởi động.
+
+**Preview deploy không được trỏ vào DB production.** Trong Vercel, đặt `DATABASE_URL` của môi trường Preview là một branch riêng của Neon, nếu không migration của một nhánh thử sẽ chạy thẳng lên production.
 
 ## Deploy lần đầu
 
-1. **Postgres:** tạo project trên [Neon](https://neon.tech) hoặc Supabase, chọn vùng Singapore. Lấy connection string (có `sslmode=require`).
+1. **Postgres:** tạo project trên [Neon](https://neon.tech) hoặc Supabase, chọn vùng Singapore. Dùng connection string loại **pooled** (`-pooler` trên Neon, có `sslmode=require`). Tạo thêm một branch cho Preview.
 2. **R2:** trong Cloudflare tạo bucket, bật R2.dev subdomain hoặc gắn domain riêng (ví dụ `media.tenmien.vn`), tạo API token R2 quyền Object Read & Write.
 3. **Vercel:** Import repo này, thêm biến môi trường như trong `.env.example`:
    `DATABASE_URL`, `PAYLOAD_SECRET` (`openssl rand -hex 32`), `NEXT_PUBLIC_SITE_URL`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT` (`https://<accountId>.r2.cloudflarestorage.com`), `R2_PUBLIC_URL`.
-4. Deploy. Vào `/admin` để tạo tài khoản admin đầu tiên.
+4. Deploy. Vào `/admin` để tạo tài khoản đầu tiên; tài khoản đầu tiên luôn được gán quyền admin.
 5. Gói Hobby của Vercel chỉ dành cho dự án phi thương mại; dùng gói Pro khi bắt đầu bán.
 
 ## Cấu trúc dữ liệu
@@ -47,7 +49,7 @@ Trên Vercel, migration chưa chạy sẽ tự chạy khi app khởi động (`p
 | `providers` | Đối tác: homestay, nhà xe, thuê xe máy, easy rider; tài khoản nhận cọc, % hoa hồng |
 | `room-types` | Loại phòng, giá ngày thường / cuối tuần / lễ |
 | `bus-routes` | Tuyến xe, loại cabin, giá, điểm đón |
-| `inventory` | Tồn chỗ theo ngày cho mỗi `sku` (`room:<id>`, `bus:<routeId>:<cabin>:<outbound|return>`) |
+| `inventory` | Tồn chỗ theo ngày cho mỗi `sku` (`room:<id>`, `bus:<routeId>:<cabin>:<outbound|return>`). Tự tạo 180 ngày tới khi lưu loại phòng hoặc tuyến xe. DB chặn `held + sold > total` |
 | `holidays` | Ngày lễ (giá lễ) |
 | `bookings` | Đơn đặt, nhiều dòng (phòng + vé xe), mã `HG-HT` / `HG-XC` / `HG-CB` |
 | `deposits` | Cọc khách đã chuyển cho đối tác, nhân viên ghi nhận |

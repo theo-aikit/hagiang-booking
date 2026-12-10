@@ -1,5 +1,8 @@
 import type { CollectionConfig } from 'payload'
-import { isStaff, publicRead } from '../lib/access'
+import { activeProductRead, isStaff } from '../lib/access'
+import { validateTime } from '../lib/validate'
+import { syncInventory } from '../lib/inventory'
+import { busSku } from '../lib/sku'
 
 export const BusRoutes: CollectionConfig = {
   slug: 'bus-routes',
@@ -9,7 +12,18 @@ export const BusRoutes: CollectionConfig = {
     group: 'Đối tác & sản phẩm',
     defaultColumns: ['name', 'operator', 'outboundDeparture', 'active'],
   },
-  access: { read: publicRead, create: isStaff, update: isStaff, delete: isStaff },
+  access: { read: activeProductRead('operator'), create: isStaff, update: isStaff, delete: isStaff },
+  hooks: {
+    afterChange: [
+      async ({ doc, req }) => {
+        for (const cabin of doc.cabins ?? []) {
+          const total = doc.active === false ? 0 : cabin.seatsPerTrip
+          await syncInventory(req.payload, busSku(doc.id, cabin.kind, 'outbound'), total, req)
+          await syncInventory(req.payload, busSku(doc.id, cabin.kind, 'return'), total, req)
+        }
+      },
+    ],
+  },
   fields: [
     { name: 'name', type: 'text', required: true, admin: { description: 'Ví dụ: Hà Nội ⇄ Hà Giang (cabin đêm)' } },
     {
@@ -31,8 +45,8 @@ export const BusRoutes: CollectionConfig = {
     {
       type: 'row',
       fields: [
-        { name: 'outboundDeparture', type: 'text', required: true, admin: { description: 'Giờ đi, HH:mm' } },
-        { name: 'returnDeparture', type: 'text', admin: { description: 'Giờ về, HH:mm' } },
+        { name: 'outboundDeparture', type: 'text', required: true, validate: validateTime, admin: { description: 'Giờ đi, HH:mm' } },
+        { name: 'returnDeparture', type: 'text', validate: validateTime, admin: { description: 'Giờ về, HH:mm' } },
         { name: 'durationHours', type: 'number', min: 0 },
       ],
     },
@@ -54,9 +68,10 @@ export const BusRoutes: CollectionConfig = {
             { label: 'Limousine', value: 'limousine' },
           ],
         },
-        { name: 'seatsPerTrip', type: 'number', required: true, min: 1 },
-        { name: 'oneWayPrice', type: 'number', required: true, min: 0, admin: { description: 'VND/người' } },
-        { name: 'roundTripPrice', type: 'number', min: 0, admin: { description: 'VND/người' } },
+        { name: 'seatsPerTrip', type: 'number', required: true, min: 1, admin: { description: 'Số cabin bán mỗi chuyến (1 cabin = 1 đơn vị tồn)' } },
+        { name: 'personsPerCabin', type: 'number', required: true, min: 1, defaultValue: 1 },
+        { name: 'oneWayPrice', type: 'number', required: true, min: 0, admin: { description: 'VND/cabin/chiều' } },
+        { name: 'roundTripPrice', type: 'number', min: 0, admin: { description: 'VND/cabin, khứ hồi' } },
       ],
     },
     {

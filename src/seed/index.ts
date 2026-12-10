@@ -5,10 +5,6 @@
  */
 import { getPayload } from 'payload'
 import config from '@payload-config'
-import { addDays, todayVN } from '../lib/days'
-import { busSku, roomSku } from '../lib/sku'
-
-const DAYS_AHEAD = 120
 
 const payload = await getPayload({ config })
 const log = (m: string) => payload.logger.info(`[seed] ${m}`)
@@ -86,24 +82,8 @@ for (const [day, name] of [
   if (!found.docs.length) await payload.create({ collection: 'holidays', data: { day, name } })
 }
 
-const ensureInventory = async (sku: string, total: number) => {
-  const start = todayVN()
-  const existing = await payload.find({
-    collection: 'inventory',
-    where: { sku: { equals: sku } },
-    limit: 0,
-    pagination: false,
-    depth: 0,
-    select: { day: true },
-  })
-  const have = new Set(existing.docs.map((d) => d.day))
-  for (let i = 0; i < DAYS_AHEAD; i++) {
-    const day = addDays(start, i)
-    if (!have.has(day)) await payload.create({ collection: 'inventory', data: { sku, day, total, held: 0, sold: 0 } })
-  }
-}
-
-// Demo homestays
+// Demo homestays. Every step is find-or-create, so a crashed run can simply be re-run.
+// Inventory rows come from the RoomTypes / BusRoutes afterChange hooks (rolling 180-day window).
 const homestays = [
   {
     name: '[Mẫu] Homestay Phố Cổ Đồng Văn',
@@ -133,6 +113,8 @@ const homestays = [
   },
 ]
 
+const DEMO_BANK = { bankBin: '970436', accountNumber: '0000000000', accountName: 'DU LIEU MAU' }
+
 for (const h of homestays) {
   let provider = await findOne('providers', 'name', h.name)
   if (!provider) {
@@ -150,29 +132,37 @@ for (const h of homestays) {
         shortDescription: 'Dữ liệu mẫu để thử luồng đặt phòng.',
         depositPercent: 50,
         cancellationPolicy: policy.id,
-        bank: { bankBin: '970436', accountNumber: '0000000000', accountName: 'DU LIEU MAU' },
+        bank: DEMO_BANK,
       },
     })
-    for (const r of h.rooms) {
-      const room = await payload.create({
-        collection: 'room-types',
-        locale: 'vi',
-        data: {
-          provider: provider.id,
-          name: r.vi,
-          capacity: r.capacity,
-          quantity: r.quantity,
-          roomKind: r.roomKind ?? 'private',
-          weekdayPrice: r.weekdayPrice,
-          weekendPrice: r.weekendPrice,
-          holidayPrice: r.holidayPrice,
-          breakfastIncluded: false,
-        },
-      })
-      await payload.update({ collection: 'room-types', id: room.id, locale: 'en', data: { name: r.en } })
-      await ensureInventory(roomSku(room.id), r.quantity)
-    }
     log(`homestay ${h.name} created`)
+  }
+  for (const r of h.rooms) {
+    const found = await payload.find({
+      collection: 'room-types',
+      locale: 'vi',
+      where: { and: [{ provider: { equals: provider.id } }, { name: { equals: r.vi } }] },
+      limit: 1,
+      depth: 0,
+    })
+    if (found.docs.length) continue
+    const room = await payload.create({
+      collection: 'room-types',
+      locale: 'vi',
+      data: {
+        provider: provider.id,
+        name: r.vi,
+        capacity: r.capacity,
+        quantity: r.quantity,
+        roomKind: r.roomKind ?? 'private',
+        weekdayPrice: r.weekdayPrice,
+        weekendPrice: r.weekendPrice,
+        holidayPrice: r.holidayPrice,
+        breakfastIncluded: false,
+      },
+    })
+    await payload.update({ collection: 'room-types', id: room.id, locale: 'en', data: { name: r.en } })
+    log(`room ${r.vi} created`)
   }
 }
 
@@ -190,22 +180,28 @@ if (!bus) {
       destination: destination.id,
       area: 'ha-giang-city',
       depositPercent: 50,
-      bank: { bankBin: '970436', accountNumber: '0000000000', accountName: 'DU LIEU MAU' },
+      bank: DEMO_BANK,
     },
   })
-  const route = await payload.create({
+  log('bus operator created')
+}
+const routeName = '[Mẫu] Hà Nội ⇄ Hà Giang (cabin đêm)'
+const routeFound = await payload.find({ collection: 'bus-routes', where: { name: { equals: routeName } }, limit: 1, depth: 0 })
+if (!routeFound.docs.length) {
+  await payload.create({
     collection: 'bus-routes',
     data: {
-      name: '[Mẫu] Hà Nội ⇄ Hà Giang (cabin đêm)',
+      name: routeName,
       operator: bus.id,
       origin: 'Hà Nội',
       destinationName: 'Hà Giang',
       outboundDeparture: '21:00',
       returnDeparture: '20:00',
       durationHours: 6,
+      // Prices are per cabin.
       cabins: [
-        { kind: 'single', seatsPerTrip: 12, oneWayPrice: 350000, roundTripPrice: 650000 },
-        { kind: 'double', seatsPerTrip: 20, oneWayPrice: 300000, roundTripPrice: 560000 },
+        { kind: 'single', seatsPerTrip: 12, personsPerCabin: 1, oneWayPrice: 350000, roundTripPrice: 650000 },
+        { kind: 'double', seatsPerTrip: 10, personsPerCabin: 2, oneWayPrice: 600000, roundTripPrice: 1120000 },
       ],
       pickupPoints: [
         { province: 'Hà Nội', address: '[Mẫu] Phố cổ Hoàn Kiếm', surcharge: 0 },
@@ -213,11 +209,7 @@ if (!bus) {
       ],
     },
   })
-  for (const cabin of route.cabins ?? []) {
-    await ensureInventory(busSku(route.id, cabin.kind, 'outbound'), cabin.seatsPerTrip)
-    await ensureInventory(busSku(route.id, cabin.kind, 'return'), cabin.seatsPerTrip)
-  }
-  log('bus operator and route created')
+  log('bus route created')
 }
 
 log('done')

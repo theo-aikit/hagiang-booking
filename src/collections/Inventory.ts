@@ -1,5 +1,6 @@
 import type { CollectionConfig } from 'payload'
 import { isStaff, publicRead } from '../lib/access'
+import { validateDay } from '../lib/validate'
 
 /**
  * One row per sellable unit per day.
@@ -12,15 +13,16 @@ export const Inventory: CollectionConfig = {
   admin: { useAsTitle: 'sku', group: 'Đặt chỗ', defaultColumns: ['sku', 'day', 'total', 'held', 'sold', 'closed'] },
   access: { read: publicRead, create: isStaff, update: isStaff, delete: isStaff },
   indexes: [{ fields: ['sku', 'day'], unique: true }],
+  // DB CHECK constraints (migration add_inventory_checks) enforce held, sold >= 0 and held + sold <= total.
   fields: [
     { name: 'sku', type: 'text', required: true, index: true },
-    { name: 'day', type: 'text', required: true, index: true },
+    { name: 'day', type: 'text', required: true, index: true, validate: (v: unknown) => validateDay(v, { required: true }) },
     {
       type: 'row',
       fields: [
         { name: 'total', type: 'number', required: true, min: 0 },
-        { name: 'held', type: 'number', required: true, min: 0, defaultValue: 0 },
-        { name: 'sold', type: 'number', required: true, min: 0, defaultValue: 0 },
+        { name: 'held', type: 'number', required: true, min: 0, defaultValue: 0, admin: { readOnly: true, description: 'Do hệ thống đặt chỗ cập nhật' } },
+        { name: 'sold', type: 'number', required: true, min: 0, defaultValue: 0, admin: { readOnly: true } },
       ],
     },
     { name: 'priceOverride', type: 'number', min: 0, admin: { description: 'Ghi đè giá cho ngày này' } },
