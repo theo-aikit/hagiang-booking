@@ -118,10 +118,10 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
         )}
       </div>
 
-      <div className="wrap grid items-start gap-10 md:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="wrap grid items-start gap-10 min-[860px]:grid-cols-[minmax(0,1fr)_340px]">
         <div className="grid min-w-0 gap-10">
           {provider.description && (
-            <div className="max-w-[68ch] [&_p+p]:mt-3">
+            <div className="max-w-[68ch] [&_h2]:mt-6 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mt-4 [&_h3]:font-bold [&_ol]:list-decimal [&_ol]:pl-5 [&_p+p]:mt-3 [&_ul]:list-disc [&_ul]:pl-5">
               <RichText data={provider.description as Parameters<typeof RichText>[0]['data']} />
             </div>
           )}
@@ -168,7 +168,8 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
           )}
         </div>
 
-        <Card id="stay" role="region" className="gap-0 border-t-[6px] border-t-primary px-3 py-4 sm:p-5 md:sticky md:top-4" aria-labelledby="stay-title">
+        <aside id="stay" aria-labelledby="stay-title" className="min-[860px]:sticky min-[860px]:top-4">
+        <Card className="gap-0 border-t-[6px] border-t-primary px-3 py-4 sm:p-5">
           <h2 id="stay-title" className="mb-4 text-xl font-extrabold">{d.stayTitle}</h2>
           <form method="get" action={`${base}#stay`} className="grid grid-cols-2 gap-3">
             {room && <input type="hidden" name="room" value={room.id} />}
@@ -218,6 +219,7 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
           {typeof provider.depositPercent === 'number' && <p className="mt-3 text-sm text-muted-foreground">{d.deposit(provider.depositPercent)}</p>}
           <p className="mt-3 text-sm text-muted-foreground">{d.bookingSoon}</p>
         </Card>
+        </aside>
       </div>
 
       {provider.amenities?.length ? (
@@ -299,7 +301,7 @@ function MonthGrid({
     const dom = Number(day.slice(8))
     if (!n) {
       return (
-        <span className={cn(base, 'border-dashed border-stone-2 text-stone-2')}>
+        <span className={cn(base, 'border-dashed border-stone-2 text-[#8a9086]')}>
           <span className="font-bold">{dom}</span>
         </span>
       )

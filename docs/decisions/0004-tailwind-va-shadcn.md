@@ -18,4 +18,5 @@ Chủ dự án muốn dùng Tailwind và hỏi shadcn/ui có phải lựa chọn
 
 ## Hệ quả
 - Môi trường cloud hiện chặn `ui.shadcn.com`, nên `shadcn add` không chạy ở đây. Thành phần được chép tay theo mã nguồn shadcn. Trên máy chủ dự án, `pnpm dlx shadcn@latest add <tên>` chạy bình thường với `components.json`.
-- Thêm phụ thuộc: `class-variance-authority`, `clsx`, `tailwind-merge`, `@radix-ui/react-*`, `tw-animate-css`.
+- Thêm phụ thuộc: `class-variance-authority`, `clsx`, `tailwind-merge`, `@radix-ui/react-*`.
+- Tailwind chỉ quét `src/site` (`source("./")`). Link thường có màu chàm và gạch chân; vòng focus hồng đậm (`#a8285c`) để đủ tương phản.

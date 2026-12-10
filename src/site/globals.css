@@ -1,5 +1,5 @@
-@import 'tailwindcss';
-@import 'tw-animate-css';
+/* Only scan the public site for classes; the admin has its own styles. */
+@import 'tailwindcss' source('./');
 
 /*
  * Only the public site imports this file (from the vi and en root layouts), so Tailwind's
@@ -16,7 +16,7 @@
   --indigo-tint: #d7dbec;
   --stone: #e6e8e3;
   --stone-2: #c3c8bf;
-  --pink: #c4336f;
+  --pink: #a8285c;
   --moss: #3f5e35;
   --ink: #15182a;
 
@@ -32,11 +32,11 @@
   --secondary-foreground: var(--indigo);
   --muted: var(--stone);
   --muted-foreground: #555b66;
-  --accent: var(--stone);
+  --accent: var(--indigo-tint);
   --accent-foreground: var(--ink);
   --destructive: #b42318;
   --border: var(--stone-2);
-  --input: var(--stone-2);
+  --input: #8a9086;
   --ring: var(--pink);
 }
 
@@ -87,6 +87,10 @@
   }
   a {
     @apply underline-offset-4;
+  }
+  /* Plain links look like links; styled components (data-slot) and no-underline links opt out. */
+  a:not([data-slot]):not(.no-underline) {
+    @apply text-primary underline hover:text-indigo-2;
   }
   :focus-visible {
     @apply outline-3 outline-offset-2 outline-highlight;
