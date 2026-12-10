@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { RichText } from '@payloadcms/richtext-lexical/react'
 import type { RoomType } from '@/payload-types'
-import { checkRange, roomCalendars } from '@/lib/availability'
+import { checkRange, MAX_RANGE_DAYS, roomCalendars } from '@/lib/availability'
 import { addDays, nightsBetween, todayVN } from '@/lib/days'
 import { INVENTORY_WINDOW_DAYS } from '@/lib/inventory'
 import { getPayloadClient } from '@/lib/payload'
@@ -149,7 +149,7 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
           <form method="get" action={`${base}#stay`} className="grid grid-cols-2 gap-3">
             {room && <input type="hidden" name="room" value={room.id} />}
             <div className="col-span-2">
-              <StayDates locale={locale} today={today} lastNight={lastDay} checkIn={stay?.ok ? checkIn : undefined} checkOut={stay?.ok ? checkOut : undefined} />
+              <StayDates locale={locale} today={today} lastNight={lastDay} maxNights={MAX_RANGE_DAYS} checkIn={stay?.ok ? checkIn : undefined} checkOut={stay?.ok ? checkOut : undefined} />
             </div>
             <div className="col-span-2 grid gap-1.5">
               <Label htmlFor="qty">{d.quantity}</Label>

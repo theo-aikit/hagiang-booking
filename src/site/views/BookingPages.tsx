@@ -11,7 +11,7 @@ export const lookupMetadata = (locale: Locale): Metadata => ({ title: bt(locale)
 export function CartPage({ locale }: { locale: Locale }) {
   return (
     <article className="wrap py-10">
-      <h1 className="mb-6 text-3xl font-extrabold tracking-tight">{bt(locale).cartTitle}</h1>
+      <h1 id="cart-title" tabIndex={-1} className="mb-6 text-3xl font-extrabold tracking-tight outline-none">{bt(locale).cartTitle}</h1>
       <CartView locale={locale} />
     </article>
   )

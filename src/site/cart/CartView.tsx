@@ -195,7 +195,7 @@ function CartRow({ l, locale, error }: { l: CartLine; locale: Locale; error?: st
             {l.pickupPoints.length > 0 && (
               <div className="grid min-w-0 flex-1 basis-48 gap-1">
                 <Label htmlFor={`pp-${l.id}`}>{c.pickup}</Label>
-                <Select value={l.pickupPoint ?? NO_PICKUP} onValueChange={(v) => cart.update(l.id, { pickupPoint: v === NO_PICKUP ? undefined : v })}>
+                <Select value={l.pickupPoint && l.pickupPoints.includes(l.pickupPoint) ? l.pickupPoint : NO_PICKUP} onValueChange={(v) => cart.update(l.id, { pickupPoint: v === NO_PICKUP ? undefined : v })}>
                   <SelectTrigger id={`pp-${l.id}`}>
                     <SelectValue />
                   </SelectTrigger>
@@ -227,7 +227,16 @@ function CartRow({ l, locale, error }: { l: CartLine; locale: Locale; error?: st
               <DialogClose asChild>
                 <Button type="button" variant="outline">{c.cancel}</Button>
               </DialogClose>
-              <Button type="button" onClick={() => cart.remove(l.id)}>{c.remove}</Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  cart.remove(l.id)
+                  // The row and its trigger are gone: put focus on the page heading instead of <body>.
+                  requestAnimationFrame(() => document.getElementById('cart-title')?.focus())
+                }}
+              >
+                {c.remove}
+              </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

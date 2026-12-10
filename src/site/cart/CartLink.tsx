@@ -1,27 +1,54 @@
 'use client'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { useEffect } from 'react'
 import { bt } from '../bookingText'
 import { cartPath, dayLabel, formatVND, type Locale } from '../i18n'
 import { Button } from '../components/ui/button'
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '../components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '../components/ui/sheet'
 import { cartSheet, lineTotal, useCart, useCartSheet } from './store'
 
-/** Header cart button: opens the quick-cart sheet. */
+/**
+ * Header cart link. A plain left click opens the quick-cart sheet; without JavaScript, with a
+ * modifier key or on the cart page itself it is an ordinary link to the cart page.
+ */
 export function CartLink({ locale }: { locale: Locale }) {
   const c = bt(locale)
   const lines = useCart()
   const open = useCartSheet()
+  const path = usePathname()
+  const onCartPage = path === cartPath(locale)
+  // Close the sheet when the page changes (Back button, links inside the sheet).
+  useEffect(() => cartSheet.set(false), [path])
   const n = lines.length
   const total = lines.reduce((s, l) => s + lineTotal(l), 0)
   return (
     <Sheet open={open} onOpenChange={cartSheet.set}>
-      <SheetTrigger asChild>
-        <button type="button" className="whitespace-nowrap font-medium hover:underline" aria-label={c.openCart(n)}>
-          {c.cart}
-          {n > 0 && <span className="ml-1.5 inline-grid min-w-6 place-items-center rounded-full bg-highlight px-1.5 text-sm font-bold text-white">{n}</span>}
-        </button>
-      </SheetTrigger>
-      <SheetContent closeLabel={c.close} className="text-foreground">
+      <Link
+        href={cartPath(locale)}
+        className="whitespace-nowrap font-medium no-underline hover:underline"
+        aria-label={c.openCart(n)}
+        aria-haspopup={onCartPage ? undefined : 'dialog'}
+        onClick={(e) => {
+          if (onCartPage || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+          e.preventDefault()
+          cartSheet.set(true, e.currentTarget)
+        }}
+      >
+        {c.cart}
+        {n > 0 && <span className="ml-1.5 inline-grid min-w-6 place-items-center rounded-full bg-highlight px-1.5 text-sm font-bold text-white">{n}</span>}
+      </Link>
+      <SheetContent
+        closeLabel={c.close}
+        className="text-foreground"
+        onCloseAutoFocus={(e) => {
+          const el = cartSheet.takeOpener()
+          if (el) {
+            e.preventDefault()
+            el.focus()
+          }
+        }}
+      >
         <SheetHeader className="border-b">
           <SheetTitle>{c.cartTitle}</SheetTitle>
           <SheetDescription>{n ? c.sheetDescription : c.cartEmpty}</SheetDescription>

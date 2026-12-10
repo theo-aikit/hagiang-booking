@@ -12,10 +12,10 @@ export function AddToCart({ locale, line }: { locale: Locale; line: Omit<RoomCar
   const [state, setState] = useState<'idle' | 'added' | 'full'>('idle')
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-      <Button type="button" size="sm" onClick={() => {
+      <Button type="button" size="sm" onClick={(e) => {
           const ok = cart.add(line)
           setState(ok ? 'added' : 'full')
-          if (ok) cartSheet.set(true)
+          if (ok) cartSheet.set(true, e.currentTarget)
         }}>
         {c.add}
       </Button>

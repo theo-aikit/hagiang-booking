@@ -126,11 +126,19 @@ export const lineDepositGuide = (l: CartLine) => Math.round((lineTotal(l) * (l.d
 
 /** Open state of the quick-cart sheet, shared by the header button and "Add to cart". */
 let sheetOpen = false
+let opener: HTMLElement | null = null
 const sheetListeners = new Set<() => void>()
 export const cartSheet = {
-  set(open: boolean) {
+  /** `from` is the control that opened the sheet; focus goes back to it on close. */
+  set(open: boolean, from?: HTMLElement | null) {
+    if (open) opener = from ?? (typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null)
     sheetOpen = open
     sheetListeners.forEach((l) => l())
+  },
+  takeOpener(): HTMLElement | null {
+    const el = opener
+    opener = null
+    return el && el.isConnected ? el : null
   },
 }
 export const useCartSheet = (): boolean =>
