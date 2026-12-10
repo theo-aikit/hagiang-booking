@@ -34,11 +34,13 @@ Một ứng dụng Next.js 16 duy nhất chạy trên Vercel, gồm:
 ### Nhân viên xử lý đơn (Ngày 5)
 
 - Trạng thái chỉ đi theo `STATUS_FLOW` trong `src/collections/Bookings.ts`: bước kế tiếp, huỷ, hoặc hết hạn (đơn `deposited` chỉ huỷ hoặc hoàn thành, không hết hạn). Sai bước thì admin báo lỗi "Không chuyển được từ ... sang ...".
-- Mỗi lần đổi trạng thái tự thêm một dòng `staffLog`: "A → B (email nhân viên | Cron | Hệ thống)".
+- Mỗi lần đổi trạng thái tự thêm một dòng `staffLog`: "A → B (email nhân viên | Cron | Hệ thống)". Nhân viên thêm ghi chú qua ô "Thêm ghi chú vào nhật ký"; nhật ký không sửa hay xoá được.
+- Khi nhân viên chuyển đơn sang `confirmed_by_staff` hoặc `deposit_pending`, hạn giữ chỗ được đặt lại thành ít nhất 24 giờ kể từ lúc đó (`PAY_WINDOW_HOURS`), để khách có thời gian chuyển cọc.
+- Giá, cọc, % hoa hồng và tổng tiền trên đơn chỉ admin sửa được.
 - Trang danh sách đơn trong admin có ô đếm đơn đang mở theo trạng thái (bấm để lọc, sắp theo hạn giữ chỗ) và cảnh báo đơn hết hạn giữ chỗ trong 3 giờ tới (`src/admin/BookingQueue.tsx`).
 - Đơn mới: gửi Telegram vào nhóm nhân viên và email "đã nhận yêu cầu" cho khách (nếu có email). Đơn sang `deposit_pending`: email nhắc khách mở trang tra cứu để xem VietQR. Gửi sau khi trả phản hồi (`after()`), lỗi gửi chỉ ghi log, không làm hỏng đơn (`src/lib/notify.ts`).
 - Cron `GET /api/cron` mỗi giờ (`vercel.json`, `src/lib/cron.ts`): hết hạn đơn chưa cọc quá `holdExpiresAt` (qua hook nên tự nhả chỗ), gia hạn cửa sổ tồn chỗ 180 ngày (chỉ thêm ngày còn thiếu), xoá `rate_limits` cũ hơn 2 ngày. Chạy lại nhiều lần không sao.
-- Bảng kê hoa hồng (`src/lib/commission.ts`): nút "Tạo bảng kê" theo tháng trên danh sách `commission-statements`. Chỉ tính đơn `completed`; dòng thuộc tháng của ngày bắt đầu (`startDay`); dùng `commissionPercent` đã chốt trên dòng đơn. Bảng kê `draft` được tính lại, `sent`/`paid` giữ nguyên. Tải CSV từng bảng kê để gửi đối tác.
+- Bảng kê hoa hồng (`src/lib/commission.ts`): nút "Tạo bảng kê" theo tháng trên danh sách `commission-statements`. Chỉ tính đơn `completed`; dòng thuộc tháng của ngày bắt đầu (`startDay`); dùng `commissionPercent` đã chốt trên dòng đơn. Bảng kê `draft` được tính lại, `sent`/`paid` giữ nguyên; nếu bảng kê đã gửi không còn khớp (đơn hoàn thành muộn) thì nút báo để lập bảng kê bổ sung. Tải CSV từng bảng kê để gửi đối tác.
 
 ```
 requested → confirmed_by_staff → deposit_pending → deposited → completed

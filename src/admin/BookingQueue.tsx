@@ -9,7 +9,7 @@ const OPEN = [
 ] as const
 
 /** Holds ending within the next 3 hours. Server component: runs once per request. */
-const soonCutoff = () => new Date(Date.now() + 3 * 3600_000).toISOString()
+const isoIn = (ms: number) => new Date(Date.now() + ms).toISOString()
 
 const link = (status: string) => `/admin/collections/bookings?where[status][equals]=${status}&sort=holdExpiresAt`
 
@@ -25,8 +25,17 @@ export async function BookingQueue() {
     where: {
       and: [
         { status: { in: ['requested', 'confirmed_by_staff', 'deposit_pending'] } },
-        { holdExpiresAt: { less_than: soonCutoff() } },
+        { holdExpiresAt: { greater_than_equal: isoIn(0) } },
+        { holdExpiresAt: { less_than: isoIn(3 * 3600_000) } },
       ],
+    },
+  })
+  // Past their hold but not yet expired (the cron runs hourly).
+  const overdue = await payload.count({
+    collection: 'bookings',
+    overrideAccess: true,
+    where: {
+      and: [{ status: { in: ['requested', 'confirmed_by_staff', 'deposit_pending'] } }, { holdExpiresAt: { less_than: isoIn(0) } }],
     },
   })
   return (
@@ -44,6 +53,11 @@ export async function BookingQueue() {
       {soon.totalDocs > 0 && (
         <p role="status" style={{ alignSelf: 'center', margin: 0, fontWeight: 700, color: 'var(--theme-error-500)' }}>
           {soon.totalDocs} đơn hết hạn giữ chỗ trong 3 giờ tới
+        </p>
+      )}
+      {overdue.totalDocs > 0 && (
+        <p role="status" style={{ alignSelf: 'center', margin: 0, fontWeight: 700, color: 'var(--theme-error-500)' }}>
+          {overdue.totalDocs} đơn đã quá hạn giữ chỗ, sẽ tự hết hạn trong giờ tới
         </p>
       )}
     </nav>

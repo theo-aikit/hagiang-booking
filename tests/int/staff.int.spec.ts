@@ -87,6 +87,56 @@ describe('status flow (issue #31)', () => {
   })
 })
 
+describe('review fixes', () => {
+  it('the staff log cannot be rewritten; notes are appended with the author', async () => {
+    const b = await book(4)
+    const staff = await payload.create({ collection: 'users', data: { email: `${TAG}-log@example.com`, password: 'Staff-pass-123', role: 'staff' } })
+    await payload.update({ collection: 'bookings', id: b.id, data: { status: 'confirmed_by_staff' }, user: staff, overrideAccess: false })
+    await payload.update({
+      collection: 'bookings',
+      id: b.id,
+      data: { staffLog: [{ note: 'forged' }], addNote: 'Khách hẹn gọi lại 9h' },
+      user: staff,
+      overrideAccess: false,
+    })
+    const notes = (await payload.findByID({ collection: 'bookings', id: b.id })).staffLog?.map((l) => l.note)
+    expect(notes).toEqual([`Mới gửi yêu cầu → Đã gọi xác nhận (${TAG}-log@example.com)`, `Khách hẹn gọi lại 9h (${TAG}-log@example.com)`])
+  })
+
+  it('staff cannot change snapshotted money on a booking; admins can', async () => {
+    const b = await book(5)
+    const staff = await payload.create({ collection: 'users', data: { email: `${TAG}-m@example.com`, password: 'Staff-pass-123', role: 'staff' } })
+    const admin = await payload.create({ collection: 'users', data: { email: `${TAG}-a@example.com`, password: 'Admin-pass-123', role: 'admin' } })
+    const items = b.items.map((i) => ({ ...i, commissionPercent: 0 }))
+    await expect(payload.update({ collection: 'bookings', id: b.id, data: { items }, user: staff, overrideAccess: false })).rejects.toThrow(/Chỉ quản trị viên/)
+    await expect(payload.update({ collection: 'bookings', id: b.id, data: { total: 1 }, user: staff, overrideAccess: false })).rejects.toThrow(/Chỉ quản trị viên/)
+    // Saving the form unchanged is fine.
+    await payload.update({ collection: 'bookings', id: b.id, data: { items: b.items, total: b.total }, user: staff, overrideAccess: false })
+    await payload.update({ collection: 'bookings', id: b.id, data: { items }, user: admin, overrideAccess: false })
+    expect((await payload.findByID({ collection: 'bookings', id: b.id })).items[0].commissionPercent).toBe(0)
+  })
+
+  it('a new booking must start as requested', async () => {
+    const b = await book(6)
+    await expect(
+      payload.create({
+        collection: 'bookings',
+        data: { status: 'completed', customerName: NAME, phone: '0900000001', adults: 1, items: b.items.map(({ id: _id, ...i }) => i), total: b.total, locale: 'vi' },
+      }),
+    ).rejects.toThrow(/Mới gửi yêu cầu/)
+  })
+
+  it('confirming gives the guest a fresh payment window, so the cron does not expire it', async () => {
+    const b = await book(7)
+    const tx = await txFor(payload)
+    await tx.execute(sql`UPDATE "bookings" SET "hold_expires_at" = ${new Date(Date.now() - 60_000).toISOString()} WHERE "id" = ${b.id}`)
+    await step(b.id, 'confirmed_by_staff', 'deposit_pending')
+    const after = await payload.findByID({ collection: 'bookings', id: b.id })
+    expect(new Date(after.holdExpiresAt!).getTime()).toBeGreaterThan(Date.now() + 23 * 3600_000)
+    expect((await expireHolds(payload)).expired).not.toContain(b.code)
+  })
+})
+
 describe('cron (issue #34)', () => {
   it('needs the exact bearer secret', () => {
     expect(cronAuthorized('Bearer abcdefghijklmnop1234', 'abcdefghijklmnop1234')).toBe(true)
@@ -183,7 +233,8 @@ describe('notifications (issues #32, #33, #3)', () => {
       const u = await payload.create({ collection: 'users', data: { email: `${TAG}-reset@example.com`, password: 'Reset-pass-123', role: 'staff' } })
       await payload.forgotPassword({ collection: 'users', data: { email: u.email } })
       expect(spy).toHaveBeenCalledTimes(1)
-      expect(spy.mock.calls[0][0]).toMatchObject({ to: u.email })
+      expect(spy.mock.calls[0][0]).toMatchObject({ to: u.email, subject: 'Đặt lại mật khẩu Hà Giang Booking' })
+      expect((spy.mock.calls[0][0] as { html: string }).html).toMatch(/\/admin\/reset\/[a-f0-9]+/)
     } finally {
       spy.mockRestore()
     }
@@ -209,6 +260,7 @@ describe('commission statements (issue #35)', () => {
     await payload.update({ collection: 'commission-statements', id: st.id, data: { status: 'sent' } })
     const again = await generateStatements(payload, month)
     expect(again.skipped).toBeGreaterThanOrEqual(1)
+    expect(again.changed).toBe(0)
 
     const csv = statementCsv('=HYPERLINK("x")', month, [{ bookingId: 1, code: 'HG-HT-AAAAAA', label: '+cmd', startDay: day(n), subtotal: 100, commissionPercent: 10, commission: 10 }])
     expect(csv).toContain(`"'=HYPERLINK(""x"")"`)
@@ -232,5 +284,9 @@ describe('price guards (issue #16)', () => {
     ).rejects.toThrow(/Web Discount|Giảm giá web/)
     const row = await held(day(5))
     await expect(payload.update({ collection: 'inventory', id: row.id, data: { priceOverride: 0 } })).rejects.toThrow(/invalid/)
+    await payload.update({ collection: 'room-types', id: roomId, data: { webDiscount: 50000 } })
+    await expect(payload.update({ collection: 'inventory', id: row.id, data: { priceOverride: 50000 } })).rejects.toThrow(/lớn hơn mức giảm giá web/)
+    await payload.update({ collection: 'inventory', id: row.id, data: { priceOverride: 50001 } })
+    await payload.update({ collection: 'room-types', id: roomId, data: { webDiscount: 0 } })
   })
 })

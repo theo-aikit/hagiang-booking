@@ -55,7 +55,8 @@ export const commissionLines = async (payload: Payload, month: string, providerI
   return out
 }
 
-export type GenerateResult = { created: number; updated: number; skipped: number }
+/** `changed`: sent or paid statements whose bookings no longer match (e.g. a trip completed late). */
+export type GenerateResult = { created: number; updated: number; skipped: number; changed: number }
 
 /**
  * Build or refresh one statement per provider for `month` (issue #35). Draft statements are
@@ -63,7 +64,7 @@ export type GenerateResult = { created: number; updated: number; skipped: number
  */
 export const generateStatements = async (payload: Payload, month: string): Promise<GenerateResult> => {
   const byProvider = await commissionLines(payload, month)
-  const result: GenerateResult = { created: 0, updated: 0, skipped: 0 }
+  const result: GenerateResult = { created: 0, updated: 0, skipped: 0, changed: 0 }
   for (const [provider, lines] of byProvider) {
     const pcts = [...new Set(lines.map((l) => l.commissionPercent))]
     const data = {
@@ -91,7 +92,10 @@ export const generateStatements = async (payload: Payload, month: string): Promi
     } else if (existing.status === 'draft') {
       await payload.update({ collection: 'commission-statements', id: existing.id, data, overrideAccess: true })
       result.updated++
-    } else result.skipped++
+    } else {
+      result.skipped++
+      if (existing.commissionAmount !== data.commissionAmount || existing.bookingsCount !== data.bookingsCount) result.changed++
+    }
   }
   return result
 }

@@ -124,8 +124,28 @@ const checkItems: CollectionBeforeChangeHook = async ({ data, originalDoc, opera
  * `inventoryState` is owned by this hook; values sent by clients are ignored.
  * Runs inside the operation's transaction, so the counters and the booking change together.
  */
+/** Hours the guest has to pay the deposit, counted from staff confirmation or the deposit request. */
+export const PAY_WINDOW_HOURS = 24
+
+type Money = { id?: string | null; subtotal?: number | null; deposit?: number | null; commissionPercent?: number | null }
+const moneyKey = (items: unknown) =>
+  JSON.stringify(((items ?? []) as Money[]).map((i) => [i.id ?? null, i.subtotal ?? null, i.deposit ?? null, i.commissionPercent ?? null]))
+const moneyChanged = (originalDoc: Record<string, unknown> | undefined, data: Record<string, unknown>) =>
+  (data.items !== undefined && moneyKey(data.items) !== moneyKey(originalDoc?.items)) ||
+  (data.total !== undefined && data.total !== originalDoc?.total) ||
+  (data.depositTotal !== undefined && (data.depositTotal ?? null) !== (originalDoc?.depositTotal ?? null))
+
 const syncInventory: CollectionBeforeChangeHook = async ({ data, originalDoc, operation, req }) => {
+  const who = (req.user as { email?: string } | null)?.email ?? (req.context?.actor as string | undefined) ?? 'Hệ thống'
+  // Nobody edits the log directly: it is the original log plus server-written entries (issue #31).
+  const log: { at?: string | null; note: string }[] = [...((originalDoc?.staffLog ?? []) as { at?: string | null; note: string }[])]
+  const addNote = typeof data.addNote === 'string' ? data.addNote.trim().slice(0, 2000) : ''
+  if (addNote) log.push({ at: new Date().toISOString(), note: `${addNote} (${who})` })
+  data.staffLog = log
+  delete data.addNote
   if (operation === 'create') {
+    if (data.status && data.status !== 'requested')
+      throw new APIError('Đơn mới phải bắt đầu ở "Mới gửi yêu cầu", rồi chuyển từng bước.', 400, undefined, true)
     data.inventoryState = req.context?.bookingHold === true ? 'held' : 'none'
     return data
   }
@@ -149,10 +169,18 @@ const syncInventory: CollectionBeforeChangeHook = async ({ data, originalDoc, op
         true,
       )
     // Staff log entry for every status change (issue #31). The cron passes context.actor.
-    const who = (req.user as { email?: string } | null)?.email ?? (req.context?.actor as string | undefined) ?? 'Hệ thống'
-    const log = (data.staffLog ?? originalDoc?.staffLog ?? []) as { at?: string; note: string }[]
-    data.staffLog = [...log, { at: new Date().toISOString(), note: `${statusLabel(fromStatus)} → ${statusLabel(status)} (${who})` }]
+    log.push({ at: new Date().toISOString(), note: `${statusLabel(fromStatus)} → ${statusLabel(status)} (${who})` })
+    // The guest gets time to pay once staff have confirmed: the 24h request hold must not expire
+    // a booking right after the deposit email went out.
+    if (status === 'confirmed_by_staff' || status === 'deposit_pending') {
+      const extended = Date.now() + PAY_WINDOW_HOURS * 3600_000
+      const current = data.holdExpiresAt ?? originalDoc?.holdExpiresAt
+      if (!current || new Date(current as string).getTime() < extended) data.holdExpiresAt = new Date(extended).toISOString()
+    }
   }
+  // Money on booking lines is a snapshot (commission statements bill from it): only admins may correct it.
+  if ((req.user as { role?: string } | null)?.role !== 'admin' && moneyChanged(originalDoc, data))
+    throw new APIError('Chỉ quản trị viên được sửa giá, cọc hoặc % hoa hồng đã chốt trên đơn.', 400, undefined, true)
   const oldHolds = holdsOf(originalDoc?.items)
   const newHolds = holdsOf(data.items ?? originalDoc?.items)
   let next: InventoryState = before
@@ -370,9 +398,17 @@ export const Bookings: CollectionConfig = {
     },
     { name: 'consentVersion', type: 'text', admin: { readOnly: true, description: 'Phiên bản lời đồng ý khách đã thấy' } },
     {
+      name: 'addNote',
+      type: 'textarea',
+      virtual: true,
+      label: 'Thêm ghi chú vào nhật ký',
+      admin: { description: 'Lưu đơn để ghi vào nhật ký (kèm email của bạn). Nhật ký không sửa hay xoá được.' },
+    },
+    {
       name: 'staffLog',
       type: 'array',
       labels: { singular: 'Ghi chú', plural: 'Nhật ký xử lý' },
+      admin: { readOnly: true },
       fields: [
         { name: 'at', type: 'date', defaultValue: () => new Date().toISOString() },
         { name: 'note', type: 'textarea', required: true },

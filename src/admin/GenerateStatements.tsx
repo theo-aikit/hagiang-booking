@@ -25,8 +25,13 @@ export function GenerateStatements() {
       const r = await res.json()
       if (!res.ok) setMsg(r.error ?? 'Lỗi')
       else {
-        setMsg(`Tạo mới ${r.created}, cập nhật ${r.updated}, giữ nguyên ${r.skipped} (đã gửi hoặc đã thu). Đang tải lại…`)
-        window.location.reload()
+        const note = `Tạo mới ${r.created}, cập nhật ${r.updated}, giữ nguyên ${r.skipped} (đã gửi hoặc đã thu).`
+        if (r.changed > 0)
+          setMsg(`${note} Chú ý: ${r.changed} bảng kê đã gửi không còn khớp đơn hoàn thành (ví dụ đơn hoàn thành muộn). Kiểm tra và lập bảng kê bổ sung.`)
+        else {
+          setMsg(`${note} Đang tải lại…`)
+          window.location.reload()
+        }
       }
     } catch {
       setMsg('Không kết nối được')

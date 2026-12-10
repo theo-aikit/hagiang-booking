@@ -205,6 +205,10 @@ export interface Booking {
    * Phiên bản lời đồng ý khách đã thấy
    */
   consentVersion?: string | null;
+  /**
+   * Lưu đơn để ghi vào nhật ký (kèm email của bạn). Nhật ký không sửa hay xoá được.
+   */
+  addNote?: string | null;
   staffLog?:
     | {
         at?: string | null;
@@ -817,6 +821,7 @@ export interface BookingsSelect<T extends boolean = true> {
   customerNote?: T;
   consentAt?: T;
   consentVersion?: T;
+  addNote?: T;
   staffLog?:
     | T
     | {

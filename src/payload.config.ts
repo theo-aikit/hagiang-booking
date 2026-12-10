@@ -1,3 +1,4 @@
+import type { EmailAdapter } from 'payload'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { resendAdapter } from '@payloadcms/email-resend'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
@@ -25,18 +26,25 @@ import { storagePlugins } from './lib/storage'
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
-// Email (password reset, guest confirmations). Without RESEND_API_KEY Payload logs emails to the console.
-const email = process.env.RESEND_API_KEY
-  ? resendAdapter({
-      apiKey: process.env.RESEND_API_KEY,
-      defaultFromAddress: process.env.EMAIL_FROM || 'no-reply@example.com',
-      defaultFromName: process.env.EMAIL_FROM_NAME || 'Hà Giang Booking',
-    })
-  : undefined
+const fromAddress = process.env.EMAIL_FROM || 'no-reply@example.com'
+const fromName = process.env.EMAIL_FROM_NAME || 'Hà Giang Booking'
+// Email (password reset, guest confirmations). Without RESEND_API_KEY Payload's console adapter
+// logs every email (with guest addresses) in dev; in production we drop them instead so guest data
+// never lands in the logs.
+const email: EmailAdapter | undefined = process.env.RESEND_API_KEY
+  ? resendAdapter({ apiKey: process.env.RESEND_API_KEY, defaultFromAddress: fromAddress, defaultFromName: fromName })
+  : process.env.VERCEL_ENV === 'production'
+    ? () => ({
+        name: 'disabled',
+        defaultFromAddress: fromAddress,
+        defaultFromName: fromName,
+        sendEmail: async () => {
+          console.warn('[email] RESEND_API_KEY is not set: email not sent')
+        },
+      })
+    : undefined
 
 export default buildConfig({
-  // Absolute links in emails (password reset) need the public URL.
-  serverURL: process.env.NEXT_PUBLIC_SITE_URL || '',
   email,
   admin: {
     user: Users.slug,
