@@ -2,6 +2,7 @@ import { Be_Vietnam_Pro } from 'next/font/google'
 import Link from 'next/link'
 import React from 'react'
 import { href, t, type Locale } from '../i18n'
+import { LangSwitch } from './LangSwitch'
 import '../styles.css'
 
 const font = Be_Vietnam_Pro({
@@ -29,9 +30,7 @@ export function RootDocument({ locale, children }: { locale: Locale; children: R
             </Link>
             <nav aria-label={locale === 'vi' ? 'Chính' : 'Main'} className="site-nav">
               <Link href={href(locale)}>{d.homestays}</Link>
-              <a href={href(other)} hrefLang={other} lang={other} className="lang-switch">
-                {d.switchLang}
-              </a>
+              <LangSwitch to={other} label={d.switchLang} />
             </nav>
           </div>
         </header>

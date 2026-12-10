@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { checkRange, MAX_ROOM_TYPES, roomCalendars } from '@/lib/availability'
 import { getPayloadClient } from '@/lib/payload'
+import { shownUnits } from '@/lib/pricing'
 
 /**
  * GET /api/availability/rooms?ids=1,2&from=YYYY-MM-DD&to=YYYY-MM-DD
- * Public: returns per-night price and units still bookable, never held/sold/total.
+ * Public: returns per-night price and units still bookable (capped at 5), never held/sold/total.
  * Unknown, inactive or hidden room types are left out of the response.
  */
 export async function GET(req: NextRequest) {
@@ -21,7 +22,8 @@ export async function GET(req: NextRequest) {
   const roomTypes = Object.fromEntries(
     Object.entries(calendars).map(([id, nights]) => [
       id,
-      nights.map(({ day, kind, listPrice, price, available }) => ({ day, kind, listPrice, price, available })),
+      // available is capped (SHOWN_UNITS_CAP): 5 means "5 or more".
+      nights.map(({ day, kind, listPrice, price, available }) => ({ day, kind, listPrice, price, available: shownUnits(available) })),
     ]),
   )
   return NextResponse.json({ from: range.from, to: range.to, roomTypes }, { headers: { 'Cache-Control': 'no-store' } })

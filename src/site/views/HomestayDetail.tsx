@@ -5,12 +5,12 @@ import { notFound } from 'next/navigation'
 import { RichText } from '@payloadcms/richtext-lexical/react'
 import type { RoomType } from '@/payload-types'
 import { checkRange, roomCalendars } from '@/lib/availability'
-import { addDays, todayVN } from '@/lib/days'
+import { addDays, nightsBetween, todayVN } from '@/lib/days'
 import { INVENTORY_WINDOW_DAYS } from '@/lib/inventory'
 import { getPayloadClient } from '@/lib/payload'
-import type { NightQuote } from '@/lib/pricing'
+import { shownUnits, type NightQuote } from '@/lib/pricing'
 import { dayLabel, formatShortVND, formatVND, href, monthLabel, t, type Locale } from '../i18n'
-import { getHomestay, getLoopAreas } from '../data'
+import { fromPrice, getHomestay, getLoopAreas } from '../data'
 import { alternates, firstParam } from '../meta'
 import { Placeholder } from './HomestayList'
 
@@ -177,7 +177,7 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
           {stay?.ok && (
             <div className="quotes" aria-live="polite">
               <p className="quotes__range">
-                {dayLabel(stay.from, locale)} – {dayLabel(stay.to, locale)} · {d.nights(stayNights(stay.from, stay.to))}
+                {dayLabel(stay.from, locale)} – {dayLabel(stay.to, locale)} · {d.nights(nightsBetween(stay.from, stay.to).length)}
               </p>
               <ul>
                 {rooms.map((r) => {
@@ -191,7 +191,7 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
                       {ok ? (
                         <>
                           <strong className="quote__total">{formatVND(total, locale)}</strong>
-                          <span className="quote__left">{d.available(min)}</span>
+                          <span className="quote__left">{d.available(shownUnits(min))}</span>
                         </>
                       ) : (
                         <span className="quote__left">{d.notAvailable}</span>
@@ -221,11 +221,9 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
   )
 }
 
-const stayNights = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
-
 function RoomRow({ r, locale, selected, link }: { r: RoomType; locale: Locale; selected: boolean; link: string }) {
   const d = t(locale)
-  const price = Math.max(0, r.weekdayPrice - (r.webDiscount ?? 0))
+  const price = fromPrice(r)
   return (
     <li className={selected ? 'room room--selected' : 'room'}>
       <div>
@@ -265,50 +263,63 @@ function MonthGrid({
   const byDay = new Map(nights.map((n) => [n.day, n]))
   const first = `${month}-01`
   const lead = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7
-  const days: string[] = []
-  for (let day = first; day.startsWith(month); day = addDays(day, 1)) days.push(day)
+  const slots: (string | null)[] = Array.from({ length: lead }, () => null)
+  for (let day = first; day.startsWith(month); day = addDays(day, 1)) slots.push(day)
+  while (slots.length % 7) slots.push(null)
+  const weeks = Array.from({ length: slots.length / 7 }, (_, i) => slots.slice(i * 7, i * 7 + 7))
+
+  const cell = (day: string) => {
+    const n = byDay.get(day)
+    const dom = Number(day.slice(8))
+    if (!n) {
+      return (
+        <span className="cell cell--past">
+          <span className="cell__day">{dom}</span>
+        </span>
+      )
+    }
+    const left = shownUnits(n.available)
+    const inStay = selFrom && selTo && day >= selFrom && day < selTo
+    const cls = ['cell', `cell--${n.available > 0 ? n.kind : 'none'}`, n.available > 0 && n.available <= 2 ? 'cell--few' : '', inStay ? 'cell--stay' : '']
+      .filter(Boolean)
+      .join(' ')
+    if (n.available <= 0) {
+      return (
+        <span className={cls}>
+          <span className="cell__day">{dom}</span>
+          <span className="cell__left">{d.soldOut}</span>
+        </span>
+      )
+    }
+    return (
+      <Link href={dayLink(day)} className={cls} aria-label={`${dayLabel(day, locale)}: ${formatVND(n.price, locale)}, ${d.roomsLeft(left)}`}>
+        <span className="cell__day" aria-hidden="true">{dom}</span>
+        <span className="cell__price" aria-hidden="true">{formatShortVND(n.price, locale)}</span>
+        <span className="cell__left" aria-hidden="true">{d.roomsLeft(left)}</span>
+      </Link>
+    )
+  }
 
   return (
-    <div className="month" role="grid" aria-label={monthLabel(month, locale)}>
-      <div className="month__row month__row--head" role="row">
-        {d.weekdays.map((w) => (
-          <span key={w} role="columnheader" className="month__wd">{w}</span>
+    <table className="month">
+      <caption className="visually-hidden">{monthLabel(month, locale)}</caption>
+      <thead>
+        <tr>
+          {d.weekdays.map((w) => (
+            <th key={w} scope="col" className="month__wd">{w}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {weeks.map((week, i) => (
+          <tr key={i}>
+            {week.map((day, j) => (
+              <td key={day ?? `blank-${i}-${j}`}>{day ? cell(day) : null}</td>
+            ))}
+          </tr>
         ))}
-      </div>
-      <div className="month__cells" role="rowgroup">
-        {Array.from({ length: lead }, (_, i) => (
-          <span key={`lead-${i}`} className="cell cell--blank" aria-hidden="true" />
-        ))}
-        {days.map((day) => {
-          const n = byDay.get(day)
-          const inStay = selFrom && selTo && day >= selFrom && day < selTo
-          const dom = Number(day.slice(8))
-          if (!n) {
-            return (
-              <span key={day} role="gridcell" className="cell cell--past" aria-disabled="true">
-                <span className="cell__day">{dom}</span>
-              </span>
-            )
-          }
-          const label = `${dayLabel(day, locale)}: ${n.available > 0 ? `${formatVND(n.price, locale)}, ${d.roomsLeft(n.available)}` : d.soldOut}`
-          const cls = ['cell', `cell--${n.available > 0 ? n.kind : 'none'}`, n.available > 0 && n.available <= 2 ? 'cell--few' : '', inStay ? 'cell--stay' : '']
-            .filter(Boolean)
-            .join(' ')
-          return n.available > 0 ? (
-            <Link key={day} role="gridcell" href={dayLink(day)} className={cls} aria-label={label}>
-              <span className="cell__day">{dom}</span>
-              <span className="cell__price">{formatShortVND(n.price, locale)}</span>
-              <span className="cell__left">{d.roomsLeft(n.available)}</span>
-            </Link>
-          ) : (
-            <span key={day} role="gridcell" className={cls} aria-label={label}>
-              <span className="cell__day">{dom}</span>
-              <span className="cell__left">{d.soldOut}</span>
-            </span>
-          )
-        })}
-      </div>
-    </div>
+      </tbody>
+    </table>
   )
 }
 

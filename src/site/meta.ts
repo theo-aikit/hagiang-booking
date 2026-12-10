@@ -1,7 +1,10 @@
 import type { Metadata } from 'next'
 import { href, t, type Locale } from './i18n'
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
+// Vercel sets VERCEL_PROJECT_PRODUCTION_URL; set NEXT_PUBLIC_SITE_URL once the real domain is live.
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:3000')
 
 export const siteMetadata = (locale: Locale): Metadata => ({
   metadataBase: new URL(siteUrl),

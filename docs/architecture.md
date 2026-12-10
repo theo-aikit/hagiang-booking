@@ -38,7 +38,7 @@ requested → confirmed_by_staff → deposit_pending → deposited → completed
 - Hook `afterChange` của loại phòng / tuyến xe tạo sẵn 180 ngày tới và cập nhật `total`. Cửa sổ chưa tự gia hạn theo thời gian cho tới khi có cron Ngày 5.
 - Postgres CHECK đảm bảo `held >= 0`, `sold >= 0`, `held + sold <= total`.
 - Mọi thay đổi `held`/`sold` phải nằm trong một transaction có kiểm tra `total - held - sold >= qty` (route đặt chỗ, Ngày 4).
-- `inventory` chỉ nhân viên đọc được. Trang web và `GET /api/availability/rooms` chỉ trả số chỗ còn đặt được (`total - held - sold`, 0 nếu `closed` hoặc chưa có dòng), không lộ `held`/`sold`/`total`. Mỗi lần hỏi tối đa 20 loại phòng và 62 đêm, từ hôm nay tới hết cửa sổ 180 ngày (`src/lib/availability.ts`).
+- `inventory` chỉ nhân viên đọc được. Trang web và `GET /api/availability/rooms` chỉ trả số chỗ còn đặt được (`total - held - sold`, 0 nếu `closed` hoặc chưa có dòng), không lộ `held`/`sold`/`total`. Số chỗ hiển thị bị chặn ở 5 ("còn 5+"), và `room-types.quantity` chỉ nhân viên đọc được, để khách không suy ra được số đã giữ và đã bán. Mỗi lần hỏi tối đa 20 loại phòng và 62 đêm, từ hôm nay tới hết cửa sổ 180 ngày (`src/lib/availability.ts`).
 
 ## Giá
 
@@ -54,6 +54,6 @@ Giá phòng mỗi đêm: `inventory.priceOverride` nếu có, nếu không thì 
 | --- | --- | --- | --- |
 | Homestay, phòng, tuyến xe đang hoạt động | Đọc | Toàn quyền | Toàn quyền |
 | Tồn chỗ (`inventory`, gồm `held`, `sold`) | Không (chỉ số chỗ còn lại qua `/api/availability/rooms`) | Toàn quyền (`held`, `sold` chỉ đọc trong admin) | Toàn quyền |
-| Liên hệ, tài khoản ngân hàng, % hoa hồng của đối tác | Không | Toàn quyền | Toàn quyền |
+| Liên hệ, tài khoản ngân hàng, % hoa hồng của đối tác; số phòng mỗi loại (`quantity`) | Không | Toàn quyền | Toàn quyền |
 | Đơn đặt, cọc, hoa hồng | Không (tra cứu đơn của mình: kế hoạch Ngày 4) | Toàn quyền, kể cả xoá | Toàn quyền |
 | Tài khoản người dùng | Không | Chỉ của mình | Toàn quyền |

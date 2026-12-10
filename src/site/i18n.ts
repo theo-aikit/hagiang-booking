@@ -13,7 +13,7 @@ export const formatVND = (n: number, locale: Locale): string =>
 
 /** Compact price for calendar cells: 450k, 1,2tr / 1.2M. */
 export const formatShortVND = (n: number, locale: Locale): string => {
-  if (n >= 1_000_000) {
+  if (Math.round(n / 1000) >= 1000) {
     const m = (Math.round(n / 100_000) / 10).toString()
     return locale === 'vi' ? `${m.replace('.', ',')}tr` : `${m}M`
   }
@@ -45,7 +45,7 @@ const dict = {
     seeAll: 'Xem tất cả homestay',
     rooms: 'Loại phòng',
     guests: (n: number) => `${n} khách`,
-    roomsLeft: (n: number) => `còn ${n}`,
+    roomsLeft: (n: number) => (n >= 5 ? 'còn 5+' : `còn ${n}`),
     soldOut: 'hết',
     breakfast: 'Có bữa sáng',
     calendarTitle: 'Giá và chỗ trống theo ngày',
@@ -63,7 +63,7 @@ const dict = {
     nights: (n: number) => `${n} đêm`,
     total: 'Tổng',
     notAvailable: 'Không đủ phòng trong các đêm này',
-    available: (n: number) => `Còn ${n} chỗ cho cả chuyến`,
+    available: (n: number) => (n >= 5 ? 'Còn chỗ cho cả chuyến' : `Còn ${n} chỗ cho cả chuyến`),
     stayError: 'Chọn ngày trả phòng sau ngày nhận phòng, trong 180 ngày tới.',
     bookingSoon: 'Gửi yêu cầu đặt phòng sẽ mở trong bản cập nhật tới. Bạn không phải trả tiền cho đến khi chủ nhà xác nhận còn phòng.',
     deposit: (p: number) => `Cọc ${p}% chuyển thẳng cho chủ nhà sau khi được xác nhận.`,
@@ -89,7 +89,7 @@ const dict = {
     seeAll: 'See all homestays',
     rooms: 'Rooms',
     guests: (n: number) => (n === 1 ? '1 guest' : `${n} guests`),
-    roomsLeft: (n: number) => `${n} left`,
+    roomsLeft: (n: number) => (n >= 5 ? '5+ left' : `${n} left`),
     soldOut: 'full',
     breakfast: 'Breakfast included',
     calendarTitle: 'Prices and availability by night',
@@ -107,7 +107,7 @@ const dict = {
     nights: (n: number) => (n === 1 ? '1 night' : `${n} nights`),
     total: 'Total',
     notAvailable: 'Not enough rooms on these nights',
-    available: (n: number) => `${n} left for the whole stay`,
+    available: (n: number) => (n >= 5 ? 'Available for the whole stay' : `${n} left for the whole stay`),
     stayError: 'Pick a check-out date after check-in, within the next 180 days.',
     bookingSoon: 'Booking requests open in the next update. You pay nothing until the host confirms your room.',
     deposit: (p: number) => `A ${p}% deposit goes straight to the host after they confirm.`,

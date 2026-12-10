@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import type { Where } from 'payload'
 import type { Destination, Media, Provider, RoomType } from '@/payload-types'
 import { getPayloadClient } from '@/lib/payload'
@@ -35,7 +36,9 @@ const firstImage = (images: Provider['images']): Media | undefined => {
   return m?.url ? m : undefined
 }
 
-const webPrice = (r: Pick<RoomType, 'weekdayPrice' | 'webDiscount'>) => Math.max(0, r.weekdayPrice - (r.webDiscount ?? 0))
+/** Lowest set nightly price (weekday or weekend) after the web discount. Day overrides are not considered. */
+export const fromPrice = (r: Pick<RoomType, 'weekdayPrice' | 'weekendPrice' | 'webDiscount'>) =>
+  Math.max(0, Math.min(r.weekdayPrice, r.weekendPrice ?? r.weekdayPrice) - (r.webDiscount ?? 0))
 
 export const listHomestays = async (locale: Locale, area?: string): Promise<HomestayCard[]> => {
   const payload = await getPayloadClient()
@@ -57,7 +60,7 @@ export const listHomestays = async (locale: Locale, area?: string): Promise<Home
     pagination: false,
     depth: 0,
     overrideAccess: false,
-    select: { provider: true, weekdayPrice: true, webDiscount: true, capacity: true },
+    select: { provider: true, weekdayPrice: true, weekendPrice: true, webDiscount: true, capacity: true },
   })
   return providers.docs.map((p) => {
     const mine = rooms.docs.filter((r) => r.provider === p.id)
@@ -69,7 +72,7 @@ export const listHomestays = async (locale: Locale, area?: string): Promise<Home
       shortDescription: p.shortDescription,
       isDemo: p.isDemo,
       image: firstImage(p.images),
-      fromPrice: mine.length ? Math.min(...mine.map(webPrice)) : undefined,
+      fromPrice: mine.length ? Math.min(...mine.map(fromPrice)) : undefined,
       maxCapacity: mine.length ? Math.max(...mine.map((r) => r.capacity)) : 0,
     }
   })
@@ -81,7 +84,8 @@ export type HomestayDetail = {
   rooms: RoomType[]
 }
 
-export const getHomestay = async (slug: string, locale: Locale): Promise<HomestayDetail | null> => {
+/** Cached per request: generateMetadata and the page share one read. */
+export const getHomestay = cache(async (slug: string, locale: Locale): Promise<HomestayDetail | null> => {
   const payload = await getPayloadClient()
   const res = await payload.find({
     collection: 'providers',
@@ -107,4 +111,4 @@ export const getHomestay = async (slug: string, locale: Locale): Promise<Homesta
     images: (provider.images ?? []).filter((i): i is Media => typeof i === 'object' && i !== null && Boolean(i.url)),
     rooms: rooms.docs.map((r) => ({ ...r, provider: provider.id })),
   }
-}
+})

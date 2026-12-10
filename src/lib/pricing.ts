@@ -56,6 +56,13 @@ export const nightPrice = (
   return { kind, listPrice, price: Math.max(0, listPrice - (room.webDiscount ?? 0)) }
 }
 
+/**
+ * Units shown to guests are capped, so exact stock (and with it held + sold) stays private.
+ * Bookability is always decided on the real count, server side.
+ */
+export const SHOWN_UNITS_CAP = 5
+export const shownUnits = (available: number): number => Math.min(available, SHOWN_UNITS_CAP)
+
 export const availableUnits = (row: InventoryDay | undefined): number =>
   !row || row.closed ? 0 : Math.max(0, row.total - (row.held ?? 0) - (row.sold ?? 0))
 

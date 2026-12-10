@@ -248,3 +248,30 @@ describe('public availability route', () => {
     }
   })
 })
+
+describe('room stock stays private', () => {
+  it('hides room quantity from anonymous visitors', async () => {
+    const rooms = await payload.find({ collection: 'room-types', where: { provider: { equals: provider.id } }, ...asAnon })
+    expect(rooms.docs.length).toBeGreaterThan(0)
+    for (const r of rooms.docs) expect(r.quantity).toBeUndefined()
+    await expect(
+      payload.find({ collection: 'room-types', where: { quantity: { greater_than: 0 } }, ...asAnon }),
+    ).rejects.toThrow(HIDDEN_PATH)
+  })
+
+  it('caps units left in the public route at 5', async () => {
+    const big = await payload.create({
+      collection: 'room-types',
+      data: { provider: provider.id, name: `${TAG} big room`, capacity: 1, quantity: 9, weekdayPrice: 1000 },
+    })
+    roomSkus.push(`room:${big.id}`)
+    const from = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+    const d = new Date(`${from}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + 1)
+    const { GET } = await import('@/app/(public-api)/api/availability/rooms/route')
+    const { NextRequest } = await import('next/server')
+    const res = await GET(new NextRequest(`http://localhost/api/availability/rooms?ids=${big.id}&from=${from}&to=${d.toISOString().slice(0, 10)}`))
+    const body = await res.json()
+    expect(body.roomTypes[String(big.id)][0].available).toBe(5)
+  })
+})
