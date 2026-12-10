@@ -386,8 +386,9 @@ describe('guest booking routes keep other data private', () => {
     otherCode = (await b.json()).code
   }, 120_000)
   afterAll(async () => {
-    await payload.update({ collection: 'bookings', where: { customerName: { equals: 'Khách riêng tư' } }, data: { status: 'cancelled' } })
-    await payload.delete({ collection: 'bookings', where: { customerName: { equals: 'Khách riêng tư' } } })
+    const { txFor } = await import('@/lib/holds')
+    const { sql } = await import('@payloadcms/db-postgres')
+    await (await txFor(payload)).execute(sql`DELETE FROM "bookings" WHERE "customer_name" = 'Khách riêng tư'`)
   }, 120_000)
 
   it('the booking route answers with the new code and totals only', async () => {
@@ -461,5 +462,31 @@ describe('guest booking routes keep other data private', () => {
     expect(last).toBe(429)
     // The owner, on another connection, can still look the booking up.
     expect((await POST(await post('/api/booking/lookup', { code: otherCode, phone: '0977000111' }, { 'x-real-ip': '10.9.9.10' }))).status).toBe(200)
+  })
+})
+
+describe('Day 5 staff endpoints', () => {
+  it('commission statement generate and CSV refuse anonymous callers', async () => {
+    const endpoints = payload.collections['commission-statements'].config.endpoints || []
+    for (const path of ['/generate', '/:id/csv']) {
+      const e = endpoints.find((x) => x.path === path)
+      expect(e, path).toBeDefined()
+      const res = await e!.handler({ payload, user: null, json: async () => ({ month: '2027-01' }), routeParams: { id: '1' } } as never)
+      expect(res.status, path).toBe(403)
+    }
+  })
+
+  it('the cron route refuses calls without CRON_SECRET', async () => {
+    const { GET } = await import('@/app/(public-api)/api/cron/route')
+    const { NextRequest } = await import('next/server')
+    const prev = process.env.CRON_SECRET
+    process.env.CRON_SECRET = 'a-long-enough-test-secret'
+    try {
+      expect((await GET(new NextRequest('http://localhost/api/cron'))).status).toBe(401)
+      expect((await GET(new NextRequest('http://localhost/api/cron', { headers: { authorization: 'Bearer wrong-secret-of-length' } }))).status).toBe(401)
+    } finally {
+      if (prev === undefined) delete process.env.CRON_SECRET
+      else process.env.CRON_SECRET = prev
+    }
   })
 })

@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createBooking, lineDeposit, parseBookingRequest, type BookingInput } from '@/lib/booking'
 import { addDays, todayVN } from '@/lib/days'
 import { normalizePhone } from '@/lib/phone'
+import { txFor } from '@/lib/holds'
+import { sql } from '@payloadcms/db-postgres'
 import { clientIp, hit } from '@/lib/rateLimit'
 import { crc16, transferNote, vietQrPayload } from '@/lib/vietqr'
 
@@ -61,9 +63,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!payload) return
-  // Bookings that still hold units refuse delete: cancel first (releases them), then delete.
-  await payload.update({ collection: 'bookings', where: { customerName: { equals: 'Khách thử' } }, data: { status: 'cancelled' } })
-  await payload.delete({ collection: 'bookings', where: { customerName: { equals: 'Khách thử' } } })
+  // Bookings holding units refuse delete through Payload; the fixtures' inventory rows go too, so delete in SQL.
+  await (await txFor(payload)).execute(sql`DELETE FROM "bookings" WHERE "customer_name" = 'Khách thử'`)
   await payload.delete({ collection: 'bus-routes', where: { name: { like: TAG } } })
   await payload.delete({ collection: 'room-types', where: { name: { like: TAG } } })
   await payload.delete({ collection: 'inventory', where: { sku: { in: skus } } })
@@ -163,12 +164,13 @@ describe('status changes move inventory', () => {
     await payload.update({ collection: 'bookings', id: b.id, data: { status: 'cancelled' } })
     expect((await inv(`room:${roomId}`, day(50))).held).toBe(0)
     expect((await payload.findByID({ collection: 'bookings', id: b.id })).inventoryState).toBe('released')
-    await expect(payload.update({ collection: 'bookings', id: b.id, data: { status: 'requested' } })).rejects.toThrow(/nhả chỗ/)
+    await expect(payload.update({ collection: 'bookings', id: b.id, data: { status: 'requested' } })).rejects.toThrow(/Không chuyển được/)
 
     const r2 = await createBooking(payload, guest([{ kind: 'room', roomTypeId: roomId, checkIn: day(50), checkOut: day(51), quantity: 1 }]))
     if (!r2.ok) throw new Error('unit was not released')
     const b2 = await byCode(r2.code)
-    await payload.update({ collection: 'bookings', id: b2.id, data: { status: 'deposited' } })
+    for (const status of ['confirmed_by_staff', 'deposit_pending', 'deposited'] as const)
+      await payload.update({ collection: 'bookings', id: b2.id, data: { status } })
     const row = await inv(`room:${roomId}`, day(50))
     expect([row.held, row.sold]).toEqual([0, 1])
     await payload.update({ collection: 'bookings', id: b2.id, data: { status: 'cancelled' } })

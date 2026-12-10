@@ -426,7 +426,7 @@ export interface RoomType {
    */
   holidayPrice?: number | null;
   /**
-   * Giảm khi đặt trên web, VND/đêm
+   * Giảm khi đặt trên web, VND/đêm. Phải nhỏ hơn mọi mức giá.
    */
   webDiscount?: number | null;
   breakfastIncluded?: boolean | null;
@@ -547,6 +547,9 @@ export interface CommissionStatement {
   month: string;
   bookingsCount?: number | null;
   grossAmount?: number | null;
+  /**
+   * Trống nếu các dòng có % khác nhau; xem CSV
+   */
   commissionPercent?: number | null;
   commissionAmount?: number | null;
   status?: ('draft' | 'sent' | 'paid') | null;
@@ -569,7 +572,7 @@ export interface Inventory {
   held: number;
   sold: number;
   /**
-   * Ghi đè giá cho ngày này
+   * Ghi đè giá cho ngày này (để trống nếu không ghi đè; muốn ngừng bán thì dùng "Đóng bán")
    */
   priceOverride?: number | null;
   /**

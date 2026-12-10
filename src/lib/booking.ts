@@ -7,6 +7,7 @@ import { addDays, nightsBetween, todayVN } from './days'
 import { lineHolds, mergeHolds, takeHolds, txFor } from './holds'
 import { INVENTORY_WINDOW_DAYS } from './inventory'
 import { holidaySet } from './availability'
+import { afterResponse, sendGuestEmail, sendTelegram, telegramText } from './notify'
 import { normalizePhone } from './phone'
 import { quoteStay, type InventoryDay } from './pricing'
 import { busSku, roomSku, type Direction } from './sku'
@@ -334,6 +335,11 @@ export const createBooking = async (payload: Payload, input: BookingInput, now =
       },
     })
     await payload.db.commitTransaction(transactionID)
+    // Staff Telegram and guest email after the commit; failures are logged, never returned.
+    await afterResponse(async () => {
+      await sendTelegram(payload, telegramText(doc))
+      await sendGuestEmail(payload, doc, 'received')
+    })
     return { ok: true, code: doc.code!, total, depositTotal }
   } catch (err) {
     await payload.db.rollbackTransaction(transactionID).catch(() => undefined)

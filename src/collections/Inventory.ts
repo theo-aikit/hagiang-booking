@@ -27,7 +27,7 @@ export const Inventory: CollectionConfig = {
         { name: 'sold', type: 'number', required: true, min: 0, defaultValue: 0, admin: { readOnly: true } },
       ],
     },
-    { name: 'priceOverride', type: 'number', min: 0, admin: { description: 'Ghi đè giá cho ngày này' } },
+    { name: 'priceOverride', type: 'number', min: 1, admin: { description: 'Ghi đè giá cho ngày này (để trống nếu không ghi đè; muốn ngừng bán thì dùng "Đóng bán")' } },
     { name: 'closed', type: 'checkbox', defaultValue: false, admin: { description: 'Đóng bán ngày này' } },
   ],
 }

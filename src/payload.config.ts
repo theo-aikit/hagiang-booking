@@ -1,4 +1,5 @@
 import { postgresAdapter } from '@payloadcms/db-postgres'
+import { resendAdapter } from '@payloadcms/email-resend'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import path from 'path'
 import { buildConfig } from 'payload'
@@ -24,7 +25,19 @@ import { storagePlugins } from './lib/storage'
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
+// Email (password reset, guest confirmations). Without RESEND_API_KEY Payload logs emails to the console.
+const email = process.env.RESEND_API_KEY
+  ? resendAdapter({
+      apiKey: process.env.RESEND_API_KEY,
+      defaultFromAddress: process.env.EMAIL_FROM || 'no-reply@example.com',
+      defaultFromName: process.env.EMAIL_FROM_NAME || 'Hà Giang Booking',
+    })
+  : undefined
+
 export default buildConfig({
+  // Absolute links in emails (password reset) need the public URL.
+  serverURL: process.env.NEXT_PUBLIC_SITE_URL || '',
+  email,
   admin: {
     user: Users.slug,
     importMap: { baseDir: path.resolve(dirname) },
