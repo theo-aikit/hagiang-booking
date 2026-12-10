@@ -275,3 +275,72 @@ describe('room stock stays private', () => {
     expect(body.roomTypes[String(big.id)][0].available).toBe(5)
   })
 })
+
+describe('bus routes stay private where needed', () => {
+  let activeRoute: number
+  let hiddenRoute: number
+  const busSkus: string[] = []
+  beforeAll(async () => {
+    const dest = (await payload.find({ collection: 'destinations', where: { slug: { like: TAG } }, limit: 1 })).docs[0]
+    const base = { type: 'bus_operator' as const, destination: dest.id, bank: { bankBin: '970436', accountNumber: '999', accountName: 'BUS OWNER' } }
+    const op = await payload.create({ collection: 'providers', data: { ...base, name: `${TAG} bus active`, slug: '' } })
+    const offOp = await payload.create({ collection: 'providers', data: { ...base, name: `${TAG} bus inactive`, slug: '', active: false } })
+    const cabins = [{ kind: 'single' as const, seatsPerTrip: 9, personsPerCabin: 1, oneWayPrice: 1000 }]
+    activeRoute = (await payload.create({ collection: 'bus-routes', data: { name: `${TAG} route`, operator: op.id, origin: 'A', destinationName: 'B', outboundDeparture: '21:00', returnDeparture: '20:00', cabins } })).id
+    hiddenRoute = (await payload.create({ collection: 'bus-routes', data: { name: `${TAG} route off`, operator: offOp.id, origin: 'A', destinationName: 'B', outboundDeparture: '21:00', cabins } })).id
+    for (const id of [activeRoute, hiddenRoute]) busSkus.push(`bus:${id}:single:outbound`, `bus:${id}:single:return`)
+  }, 120_000)
+  afterAll(async () => {
+    await payload.delete({ collection: 'bus-routes', where: { name: { like: TAG } } })
+    await payload.delete({ collection: 'inventory', where: { sku: { in: busSkus } } })
+  }, 120_000)
+
+  it('hides seats per trip from anonymous visitors', async () => {
+    const res = await payload.find({ collection: 'bus-routes', where: { id: { equals: activeRoute } }, ...asAnon })
+    expect(res.docs).toHaveLength(1)
+    for (const c of res.docs[0].cabins) expect(c.seatsPerTrip).toBeUndefined()
+    await expect(payload.find({ collection: 'bus-routes', where: { 'cabins.seatsPerTrip': { greater_than: 0 } }, ...asAnon })).rejects.toThrow(HIDDEN_PATH)
+  })
+
+  it('public bus availability returns price and capped cabins only, without inactive operators', async () => {
+    const from = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+    const d = new Date(`${from}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + 2)
+    const { GET } = await import('@/app/(public-api)/api/availability/bus/route')
+    const { NextRequest } = await import('next/server')
+    const res = await GET(new NextRequest(`http://localhost/api/availability/bus?ids=${activeRoute},${hiddenRoute}&direction=outbound&from=${from}&to=${d.toISOString().slice(0, 10)}`))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(Object.keys(body.routes)).toEqual([String(activeRoute)])
+    const days = body.routes[String(activeRoute)].single
+    expect(days).toHaveLength(2)
+    for (const day of days) expect(Object.keys(day).sort()).toEqual(['available', 'day', 'price'])
+    expect(days[0].available).toBe(5)
+    expect(JSON.stringify(body)).not.toMatch(/held|sold|total|seatsPerTrip|bank|999/)
+  })
+
+  it('leaves out routes that do not run the asked direction', async () => {
+    const oneWay = await payload.create({
+      collection: 'bus-routes',
+      data: { name: `${TAG} route one way`, operator: (await payload.findByID({ collection: 'bus-routes', id: activeRoute, depth: 0 })).operator as number, origin: 'A', destinationName: 'B', outboundDeparture: '08:00', cabins: [{ kind: 'single', seatsPerTrip: 3, personsPerCabin: 1, oneWayPrice: 1 }] },
+    })
+    busSkus.push(`bus:${oneWay.id}:single:outbound`, `bus:${oneWay.id}:single:return`)
+    const from = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+    const d = new Date(`${from}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + 1)
+    const { GET } = await import('@/app/(public-api)/api/availability/bus/route')
+    const { NextRequest } = await import('next/server')
+    const body = await (await GET(new NextRequest(`http://localhost/api/availability/bus?ids=${oneWay.id}&direction=return&from=${from}&to=${d.toISOString().slice(0, 10)}`))).json()
+    expect(body.routes).toEqual({})
+    const ret = await payload.find({ collection: 'inventory', where: { sku: { equals: `bus:${oneWay.id}:single:return` } }, limit: 1 })
+    expect(ret.docs[0]?.total).toBe(0)
+  })
+
+  it('rejects bad bus availability requests', async () => {
+    const { GET } = await import('@/app/(public-api)/api/availability/bus/route')
+    const { NextRequest } = await import('next/server')
+    for (const qs of ['ids=1&direction=up&from=2027-01-01&to=2027-01-02', 'ids=x&direction=outbound&from=2027-01-01&to=2027-01-02', 'ids=1&direction=outbound&from=2020-01-01&to=2020-01-02']) {
+      expect((await GET(new NextRequest(`http://localhost/api/availability/bus?${qs}`))).status, qs).toBe(400)
+    }
+  })
+})

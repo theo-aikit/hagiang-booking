@@ -166,50 +166,78 @@ for (const h of homestays) {
   }
 }
 
-// Demo bus operator + route
-const busName = '[Mẫu] Nhà xe Cabin Hà Giang'
-let bus = await findOne('providers', 'name', busName)
-if (!bus) {
-  bus = await payload.create({
-    collection: 'providers',
-    data: {
-      name: busName,
-      slug: '',
-      type: 'bus_operator',
-      isDemo: true,
-      destination: destination.id,
-      area: 'ha-giang-city',
-      depositPercent: 50,
-      bank: DEMO_BANK,
-    },
-  })
-  log('bus operator created')
-}
-const routeName = '[Mẫu] Hà Nội ⇄ Hà Giang (cabin đêm)'
-const routeFound = await payload.find({ collection: 'bus-routes', where: { name: { equals: routeName } }, limit: 1, depth: 0 })
-if (!routeFound.docs.length) {
-  await payload.create({
-    collection: 'bus-routes',
-    data: {
-      name: routeName,
-      operator: bus.id,
-      origin: 'Hà Nội',
-      destinationName: 'Hà Giang',
-      outboundDeparture: '21:00',
-      returnDeparture: '20:00',
-      durationHours: 6,
-      // Prices are per cabin.
-      cabins: [
-        { kind: 'single', seatsPerTrip: 12, personsPerCabin: 1, oneWayPrice: 350000, roundTripPrice: 650000 },
-        { kind: 'double', seatsPerTrip: 10, personsPerCabin: 2, oneWayPrice: 600000, roundTripPrice: 1120000 },
-      ],
-      pickupPoints: [
-        { province: 'Hà Nội', address: '[Mẫu] Phố cổ Hoàn Kiếm', surcharge: 0 },
-        { province: 'Hà Nội', address: '[Mẫu] Bến xe Mỹ Đình', surcharge: 0 },
-      ],
-    },
-  })
-  log('bus route created')
+// Demo bus operators and routes. Prices are per cabin.
+const buses = [
+  {
+    operator: '[Mẫu] Nhà xe Cabin Hà Giang',
+    route: '[Mẫu] Hà Nội ⇄ Hà Giang (cabin đêm)',
+    outboundDeparture: '21:00',
+    returnDeparture: '20:00',
+    durationHours: 6,
+    cabins: [
+      { kind: 'single' as const, seatsPerTrip: 12, personsPerCabin: 1, oneWayPrice: 350000, roundTripPrice: 650000 },
+      { kind: 'double' as const, seatsPerTrip: 10, personsPerCabin: 2, oneWayPrice: 600000, roundTripPrice: 1120000 },
+    ],
+    pickupPoints: [
+      { province: 'Hà Nội', address: '[Mẫu] Phố cổ Hoàn Kiếm', surcharge: 0 },
+      { province: 'Hà Nội', address: '[Mẫu] Bến xe Mỹ Đình', surcharge: 0 },
+      { province: 'Hà Giang', address: '[Mẫu] Văn phòng nhà xe, TP Hà Giang', surcharge: 0 },
+    ],
+  },
+  {
+    operator: '[Mẫu] Nhà xe Limousine Đá Xanh',
+    route: '[Mẫu] Hà Nội ⇄ Hà Giang (limousine ngày)',
+    outboundDeparture: '07:30',
+    returnDeparture: '13:00',
+    durationHours: 6.5,
+    cabins: [
+      { kind: 'limousine' as const, seatsPerTrip: 9, personsPerCabin: 1, oneWayPrice: 300000, roundTripPrice: 560000 },
+      { kind: 'sleeper' as const, seatsPerTrip: 20, personsPerCabin: 1, oneWayPrice: 250000 },
+    ],
+    pickupPoints: [
+      { province: 'Hà Nội', address: '[Mẫu] Nhà hát Lớn', surcharge: 0 },
+      { province: 'Hà Nội', address: '[Mẫu] Sân bay Nội Bài', surcharge: 100000 },
+      { province: 'Hà Giang', address: '[Mẫu] Bến xe Hà Giang', surcharge: 0 },
+    ],
+  },
+]
+
+for (const bdef of buses) {
+  let op = await findOne('providers', 'name', bdef.operator)
+  if (!op) {
+    op = await payload.create({
+      collection: 'providers',
+      data: {
+        name: bdef.operator,
+        slug: '',
+        type: 'bus_operator',
+        isDemo: true,
+        destination: destination.id,
+        area: 'ha-giang-city',
+        depositPercent: 50,
+        bank: DEMO_BANK,
+      },
+    })
+    log(`bus operator ${bdef.operator} created`)
+  }
+  const found = await payload.find({ collection: 'bus-routes', where: { name: { equals: bdef.route } }, limit: 1, depth: 0 })
+  if (!found.docs.length) {
+    await payload.create({
+      collection: 'bus-routes',
+      data: {
+        name: bdef.route,
+        operator: op.id,
+        origin: 'Hà Nội',
+        destinationName: 'Hà Giang',
+        outboundDeparture: bdef.outboundDeparture,
+        returnDeparture: bdef.returnDeparture,
+        durationHours: bdef.durationHours,
+        cabins: bdef.cabins,
+        pickupPoints: bdef.pickupPoints,
+      },
+    })
+    log(`bus route ${bdef.route} created`)
+  }
 }
 
 log('done')

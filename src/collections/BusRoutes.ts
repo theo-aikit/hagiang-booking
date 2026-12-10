@@ -1,5 +1,5 @@
 import type { CollectionConfig } from 'payload'
-import { activeProductRead, isStaff } from '../lib/access'
+import { activeProductRead, isStaff, staffOnlyField } from '../lib/access'
 import { validateTime } from '../lib/validate'
 import { syncInventory } from '../lib/inventory'
 import { busSku } from '../lib/sku'
@@ -17,9 +17,11 @@ export const BusRoutes: CollectionConfig = {
     afterChange: [
       async ({ doc, req }) => {
         for (const cabin of doc.cabins ?? []) {
+          // seatsPerTrip is staff-only; never sync from a doc where it was stripped.
+          if (typeof cabin.seatsPerTrip !== 'number') continue
           const total = doc.active === false ? 0 : cabin.seatsPerTrip
-          await syncInventory(req.payload, busSku(doc.id, cabin.kind, 'outbound'), total, req)
-          await syncInventory(req.payload, busSku(doc.id, cabin.kind, 'return'), total, req)
+          await syncInventory(req.payload, busSku(doc.id, cabin.kind, 'outbound'), doc.outboundDeparture ? total : 0, req)
+          await syncInventory(req.payload, busSku(doc.id, cabin.kind, 'return'), doc.returnDeparture ? total : 0, req)
         }
       },
     ],
@@ -56,6 +58,11 @@ export const BusRoutes: CollectionConfig = {
       required: true,
       minRows: 1,
       labels: { singular: 'Loại cabin', plural: 'Loại cabin' },
+      validate: (rows: unknown) => {
+        const kinds = Array.isArray(rows) ? rows.map((r) => (r as { kind?: string }).kind) : []
+        if (!kinds.length) return 'Cần ít nhất một loại cabin'
+        return new Set(kinds).size === kinds.length ? true : 'Mỗi loại cabin chỉ khai báo một lần'
+      },
       fields: [
         {
           name: 'kind',
@@ -68,7 +75,8 @@ export const BusRoutes: CollectionConfig = {
             { label: 'Limousine', value: 'limousine' },
           ],
         },
-        { name: 'seatsPerTrip', type: 'number', required: true, min: 1, admin: { description: 'Số cabin bán mỗi chuyến (1 cabin = 1 đơn vị tồn)' } },
+        // Staff only: seatsPerTrip minus the public cabins-left count would reveal held + sold.
+        { name: 'seatsPerTrip', type: 'number', required: true, min: 1, access: { read: staffOnlyField }, admin: { description: 'Số cabin bán mỗi chuyến (1 cabin = 1 đơn vị tồn)' } },
         { name: 'personsPerCabin', type: 'number', required: true, min: 1, defaultValue: 1 },
         { name: 'oneWayPrice', type: 'number', required: true, min: 0, admin: { description: 'VND/cabin/chiều' } },
         { name: 'roundTripPrice', type: 'number', min: 0, admin: { description: 'VND/cabin, khứ hồi' } },

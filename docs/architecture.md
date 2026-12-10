@@ -6,9 +6,9 @@
 
 Một ứng dụng Next.js 16 duy nhất chạy trên Vercel, gồm:
 
-- **Web khách**: tiếng Việt ở `/` (`src/app/(vi)`), tiếng Anh ở `/en` (`src/app/(en)/en`). Hai nhóm là hai root layout riêng để `<html lang>` đúng; file route chỉ gọi view dùng chung trong `src/site/` (`views/`, `i18n.ts`, `data.ts`). Giao diện dùng Tailwind CSS 4 và shadcn/ui (`src/site/components/ui/`), xem `docs/decisions/0004-tailwind-va-shadcn.md`. Đã có: danh sách homestay lọc theo chặng, trang chi tiết với lịch giá theo ngày và form tính giá. Kế hoạch: xe khách (Ngày 3), giỏ hàng (Ngày 4), cẩm nang (Ngày 6).
+- **Web khách**: tiếng Việt ở `/` (`src/app/(vi)`), tiếng Anh ở `/en` (`src/app/(en)/en`). Hai nhóm là hai root layout riêng để `<html lang>` đúng; file route chỉ gọi view dùng chung trong `src/site/` (`views/`, `i18n.ts`, `data.ts`). Giao diện dùng Tailwind CSS 4 và shadcn/ui (`src/site/components/ui/`), xem `docs/decisions/0004-tailwind-va-shadcn.md`. Đã có: danh sách homestay lọc theo chặng, trang chi tiết với lịch giá theo ngày và form tính giá. Xe khách (Ngày 3): danh sách chuyến theo ngày ở `/xe-khach` và `/en/bus` (một chiều hoặc khứ hồi, số người, loại cabin, sắp xếp theo giờ hoặc giá) và trang tuyến `/xe-khach/<id>` (loại cabin, điểm đón, lịch giá theo chiều). Kế hoạch: giỏ hàng (Ngày 4), cẩm nang (Ngày 6).
 - `src/site/data.ts` luôn đọc với quyền khách (`overrideAccess: false`, không có user), nên nhân viên đang đăng nhập vẫn thấy đúng trang khách thấy.
-- **Route công khai** (`src/app/(public-api)`): `GET /api/availability/rooms?ids=1,2&from=&to=` trả giá và số chỗ còn lại theo đêm.
+- **Route công khai** (`src/app/(public-api)`): `GET /api/availability/rooms?ids=1,2&from=&to=` trả giá và số chỗ còn lại theo đêm; `GET /api/availability/bus?ids=1,2&direction=outbound|return&from=&to=` trả giá một chiều mỗi cabin và số cabin còn lại theo ngày khởi hành.
 - **Payload CMS 3** (`src/app/(payload)`): trang `/admin` cho nhân viên và REST/GraphQL API ở `/api`.
 - **PostgreSQL** (Neon, Singapore): toàn bộ dữ liệu. Schema chỉ đổi qua migration.
 - **Cloudflare R2**: ảnh, qua `@payloadcms/storage-s3`.
@@ -44,7 +44,7 @@ requested → confirmed_by_staff → deposit_pending → deposited → completed
 
 Code: `src/lib/pricing.ts` (hàm thuần, có test).
 
-Giá phòng mỗi đêm: `inventory.priceOverride` nếu có, nếu không thì giá lễ (ngày có trong `holidays`), giá cuối tuần (tối thứ 6, thứ 7), hoặc giá ngày thường. Giá lễ thiếu thì dùng giá cuối tuần, rồi giá ngày thường; giá cuối tuần thiếu thì dùng giá ngày thường. Sau đó trừ `webDiscount` (kể cả khi ghi đè giá), không dưới 0. Giá xe tính theo cabin (Ngày 3).
+Giá phòng mỗi đêm: `inventory.priceOverride` nếu có, nếu không thì giá lễ (ngày có trong `holidays`), giá cuối tuần (tối thứ 6, thứ 7), hoặc giá ngày thường. Giá lễ thiếu thì dùng giá cuối tuần, rồi giá ngày thường; giá cuối tuần thiếu thì dùng giá ngày thường. Sau đó trừ `webDiscount` (kể cả khi ghi đè giá), không dưới 0. Giá xe (`src/lib/bus.ts`) tính theo cabin: số cabin = số người chia `personsPerCabin`, làm tròn lên. Khứ hồi dùng `roundTripPrice`, thiếu thì bằng hai lần giá một chiều, và cần đủ cabin ở cả chiều đi (ngày đi) lẫn chiều về (ngày về). Khứ hồi luôn bắt đầu bằng chiều Hà Nội → Hà Giang và về sau ít nhất một ngày. Tuyến không có giờ chạy một chiều thì không bán chiều đó (tồn chỗ chiều đó bằng 0). `priceOverride` trong tồn chỗ chưa áp dụng cho xe khách, chỉ cho phòng.
 
 ## Quyền truy cập
 
@@ -54,6 +54,6 @@ Giá phòng mỗi đêm: `inventory.priceOverride` nếu có, nếu không thì 
 | --- | --- | --- | --- |
 | Homestay, phòng, tuyến xe đang hoạt động | Đọc | Toàn quyền | Toàn quyền |
 | Tồn chỗ (`inventory`, gồm `held`, `sold`) | Không (chỉ số chỗ còn lại qua `/api/availability/rooms`) | Toàn quyền (`held`, `sold` chỉ đọc trong admin) | Toàn quyền |
-| Liên hệ, tài khoản ngân hàng, % hoa hồng của đối tác; số phòng mỗi loại (`quantity`) | Không | Toàn quyền | Toàn quyền |
+| Liên hệ, tài khoản ngân hàng, % hoa hồng của đối tác; số phòng mỗi loại (`quantity`), số cabin mỗi chuyến (`seatsPerTrip`) | Không | Toàn quyền | Toàn quyền |
 | Đơn đặt, cọc, hoa hồng | Không (tra cứu đơn của mình: kế hoạch Ngày 4) | Toàn quyền, kể cả xoá | Toàn quyền |
 | Tài khoản người dùng | Không | Chỉ của mình | Toàn quyền |

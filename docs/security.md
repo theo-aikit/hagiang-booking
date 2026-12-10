@@ -42,6 +42,8 @@ PR chạm vào một trong các phần sau cần thêm **một lượt review b�
 ## Route công khai đã có
 
 - `GET /api/availability/rooms`: chỉ trả giá và số chỗ còn đặt được, chặn ở 5 (`quantity` của loại phòng cũng ẩn với khách); kiểm tra `ids` (1–20 số), `from`/`to` (ngày hợp lệ, từ hôm nay, tối đa 62 đêm, trong cửa sổ 180 ngày); loại phòng đọc bằng quyền khách nên phòng hoặc đối tác đã tắt bị bỏ qua. Test trong `tests/int/access.int.spec.ts`. Chưa có rate limit riêng (nằm trong rate limit `/api/*` trước khi ra mắt).
+- `GET /api/availability/bus`: như trên cho xe khách; kiểm tra thêm `direction`; `seatsPerTrip` ẩn với khách. Tuyến của nhà xe đã tắt bị bỏ qua.
+- Biết trước: khách vẫn dò được số chỗ chính xác tới 10 phòng hoặc 20 người bằng cách đổi số lượng và xem còn đặt được không. Chấp nhận ở mức hiển thị; rate limit (#2) và giới hạn mỗi đơn ở Ngày 4 làm việc dò tốn công hơn.
 
 ## Việc theo tính năng (chưa làm)
 

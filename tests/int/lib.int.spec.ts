@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { cabinFare, cabinsNeeded, quoteBus, tripLegs } from '@/lib/bus'
+import { parseBusSearch } from '@/site/busSearch'
+import { href, switchPath } from '@/site/i18n'
 import { availableUnits, nightPrice, quoteStay } from '@/lib/pricing'
 import { checkRange } from '@/lib/availability'
-import { href } from '@/site/i18n'
 import { addDays, isWeekendNight, nightsBetween } from '@/lib/days'
 import { bookingPrefix } from '@/collections/Bookings'
 import { slugify } from '@/fields/slug'
@@ -91,5 +93,70 @@ describe('site paths', () => {
     expect(href('en')).toBe('/en')
     expect(href('vi', '/homestay/a')).toBe('/homestay/a')
     expect(href('en', '/homestay/a')).toBe('/en/homestay/a')
+  })
+})
+
+describe('bus fares', () => {
+  const cabin = { kind: 'double', personsPerCabin: 2, oneWayPrice: 600000, roundTripPrice: 1100000 }
+  it('prices per cabin, one way or round trip, falling back to two one-way fares', () => {
+    expect(cabinFare(cabin, 'one_way')).toBe(600000)
+    expect(cabinFare(cabin, 'round_trip')).toBe(1100000)
+    expect(cabinFare({ ...cabin, roundTripPrice: null }, 'round_trip')).toBe(1200000)
+  })
+  it('counts cabins needed for a group', () => {
+    expect(cabinsNeeded(1, 2)).toBe(1)
+    expect(cabinsNeeded(3, 2)).toBe(2)
+    expect(cabinsNeeded(4, 1)).toBe(4)
+  })
+  it('needs enough cabins on every leg', () => {
+    expect(quoteBus(cabin, 'one_way', 3, [2])).toMatchObject({ cabins: 2, total: 1200000, bookable: true })
+    expect(quoteBus(cabin, 'round_trip', 3, [5, 1])).toMatchObject({ available: 1, bookable: false })
+    expect(quoteBus(cabin, 'round_trip', 2, [5])).toMatchObject({ bookable: false }) // missing return leg
+  })
+  it('starts round trips outbound', () => {
+    expect(tripLegs('round_trip', 'return', '2027-01-01', '2027-01-04')).toEqual([
+      { direction: 'outbound', day: '2027-01-01' },
+      { direction: 'return', day: '2027-01-04' },
+    ])
+    expect(tripLegs('one_way', 'return', '2027-01-01')).toEqual([{ direction: 'return', day: '2027-01-01' }])
+  })
+})
+
+describe('bus search params', () => {
+  const today = '2027-01-10'
+  it('defaults to tomorrow, outbound, one way, 1 person', () => {
+    expect(parseBusSearch({}, today)).toMatchObject({ trip: 'one_way', dir: 'outbound', day: '2027-01-11', n: 1, valid: true })
+  })
+  it('clamps people and rejects bad dates', () => {
+    expect(parseBusSearch({ n: '999' }, today).n).toBe(20)
+    expect(parseBusSearch({ n: 'abc' }, today).n).toBe(1)
+    expect(parseBusSearch({ day: '2027-01-09' }, today)).toMatchObject({ day: '2027-01-11', valid: false })
+    expect(parseBusSearch({ day: '2099-01-01' }, today).valid).toBe(false)
+    expect(parseBusSearch({ trip: 'round_trip', day: '2027-01-12', ret: '2027-01-11' }, today)).toMatchObject({ ret: '2027-01-15', valid: false })
+  })
+  it('round trips return at least a day later', () => {
+    expect(parseBusSearch({ trip: 'round_trip', day: '2027-01-12', ret: '2027-01-12' }, today).valid).toBe(false)
+  })
+  it('round trips always start outbound', () => {
+    expect(parseBusSearch({ trip: 'round_trip', dir: 'return', day: '2027-01-12', ret: '2027-01-14' }, today)).toMatchObject({
+      dir: 'outbound',
+      ret: '2027-01-14',
+      valid: true,
+    })
+  })
+  it('ignores odd cabin kinds', () => {
+    expect(parseBusSearch({ kind: '<script>' }, today).kind).toBeUndefined()
+    expect(parseBusSearch({ kind: 'constructor' }, today).kind).toBeUndefined()
+    expect(parseBusSearch({ kind: 'double' }, today).kind).toBe('double')
+  })
+})
+
+describe('language switch paths', () => {
+  it('translates the bus section and keeps the rest', () => {
+    expect(switchPath('/xe-khach', 'en')).toBe('/en/bus')
+    expect(switchPath('/en/bus/3', 'vi')).toBe('/xe-khach/3')
+    expect(switchPath('/homestay/a', 'en')).toBe('/en/homestay/a')
+    expect(switchPath('/en', 'vi')).toBe('/')
+    expect(switchPath('/', 'en')).toBe('/en')
   })
 })
