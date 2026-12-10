@@ -7,10 +7,14 @@ import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { cn } from '../utils'
 import { Turnstile } from './Turnstile'
 import { cabinsFor, cart, lineDepositGuide, lineTotal, useCart, type CartLine } from './store'
 
+/** Radix Select items cannot have an empty value. */
+const NO_PICKUP = '__none__'
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
 type Sent = { code: string; total: number; depositTotal: number }
@@ -191,17 +195,42 @@ function CartRow({ l, locale, error }: { l: CartLine; locale: Locale; error?: st
             {l.pickupPoints.length > 0 && (
               <div className="grid min-w-0 flex-1 basis-48 gap-1">
                 <Label htmlFor={`pp-${l.id}`}>{c.pickup}</Label>
-                <select id={`pp-${l.id}`} value={l.pickupPoint ?? ''} onChange={(e) => cart.update(l.id, { pickupPoint: e.target.value || undefined })} className={selectCls}>
-                  <option value="">{c.pickupNone}</option>
-                  {l.pickupPoints.map((p) => <option key={p} value={p}>{p}</option>)}
-                </select>
+                <Select value={l.pickupPoint ?? NO_PICKUP} onValueChange={(v) => cart.update(l.id, { pickupPoint: v === NO_PICKUP ? undefined : v })}>
+                  <SelectTrigger id={`pp-${l.id}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_PICKUP}>{c.pickupNone}</SelectItem>
+                    {l.pickupPoints.map((p) => (
+                      <SelectItem key={p} value={p}>
+                        {p}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             )}
           </>
         )}
-        <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={() => cart.remove(l.id)} aria-label={`${c.remove}: ${l.title}`}>
-          {c.remove}
-        </Button>
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button type="button" variant="outline" size="sm" className="ml-auto" aria-label={`${c.remove}: ${l.title}`}>
+              {c.remove}
+            </Button>
+          </DialogTrigger>
+          <DialogContent closeLabel={c.close}>
+            <DialogHeader>
+              <DialogTitle>{c.removeTitle}</DialogTitle>
+              <DialogDescription>{c.removeBody(l.title)}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline">{c.cancel}</Button>
+              </DialogClose>
+              <Button type="button" onClick={() => cart.remove(l.id)}>{c.remove}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
       {error && <p role="alert" className="text-sm font-bold text-highlight">{error}</p>}
     </li>

@@ -123,3 +123,22 @@ export const cart = {
 export const cabinsFor = (persons: number, perCabin: number) => Math.ceil(Math.max(1, persons) / Math.max(1, perCabin))
 export const lineTotal = (l: CartLine) => (l.kind === 'room' ? l.unitTotal * l.quantity : l.farePerCabin * cabinsFor(l.persons, l.personsPerCabin))
 export const lineDepositGuide = (l: CartLine) => Math.round((lineTotal(l) * (l.depositPercent ?? 0)) / 100 / 1000) * 1000
+
+/** Open state of the quick-cart sheet, shared by the header button and "Add to cart". */
+let sheetOpen = false
+const sheetListeners = new Set<() => void>()
+export const cartSheet = {
+  set(open: boolean) {
+    sheetOpen = open
+    sheetListeners.forEach((l) => l())
+  },
+}
+export const useCartSheet = (): boolean =>
+  useSyncExternalStore(
+    (cb) => {
+      sheetListeners.add(cb)
+      return () => sheetListeners.delete(cb)
+    },
+    () => sheetOpen,
+    () => false,
+  )

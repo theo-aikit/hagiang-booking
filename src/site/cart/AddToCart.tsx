@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { bt } from '../bookingText'
 import { cartPath, type Locale } from '../i18n'
 import { Button } from '../components/ui/button'
-import { cart, type BusCartLine, type RoomCartLine } from './store'
+import { cart, cartSheet, type BusCartLine, type RoomCartLine } from './store'
 
 /** Adds one priced line to the cart and offers a link to it. */
 export function AddToCart({ locale, line }: { locale: Locale; line: Omit<RoomCartLine, 'id'> | Omit<BusCartLine, 'id'> }) {
@@ -12,7 +12,11 @@ export function AddToCart({ locale, line }: { locale: Locale; line: Omit<RoomCar
   const [state, setState] = useState<'idle' | 'added' | 'full'>('idle')
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-      <Button type="button" size="sm" onClick={() => setState(cart.add(line) ? 'added' : 'full')}>
+      <Button type="button" size="sm" onClick={() => {
+          const ok = cart.add(line)
+          setState(ok ? 'added' : 'full')
+          if (ok) cartSheet.set(true)
+        }}>
         {c.add}
       </Button>
       <span role="status" className="text-sm">
