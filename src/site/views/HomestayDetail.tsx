@@ -8,11 +8,13 @@ import { checkRange, roomCalendars } from '@/lib/availability'
 import { addDays, nightsBetween, todayVN } from '@/lib/days'
 import { INVENTORY_WINDOW_DAYS } from '@/lib/inventory'
 import { getPayloadClient } from '@/lib/payload'
-import { shownUnits, type NightQuote } from '@/lib/pricing'
-import { dayLabel, formatShortVND, formatVND, href, monthLabel, t, type Locale } from '../i18n'
+import { shownUnits } from '@/lib/pricing'
+import { dayLabel, formatVND, href, t, type Locale } from '../i18n'
 import { fromPrice, getHomestay, getLoopAreas } from '../data'
 import { alternates, firstParam } from '../meta'
 import { FromPrice, Placeholder } from './HomestayList'
+import { CalendarCard } from '../components/PriceCalendar'
+import { MONTH_RE, monthOf, nextMonth, prevMonth } from '../months'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
@@ -30,17 +32,6 @@ export const homestayDetailMetadata = async (locale: Locale, slug: string): Prom
     description: data.provider.shortDescription ?? undefined,
     alternates: alternates(locale, `/homestay/${data.provider.slug}`),
   }
-}
-
-const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
-const monthOf = (day: string) => day.slice(0, 7)
-const nextMonth = (month: string) => {
-  const [y, m] = month.split('-').map(Number)
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
-}
-const prevMonth = (month: string) => {
-  const [y, m] = month.split('-').map(Number)
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
 }
 
 export async function HomestayDetailPage({ locale, slug, searchParams }: { locale: Locale; slug: string; searchParams: SP }) {
@@ -82,8 +73,6 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
     for (const [k, v] of Object.entries(all)) if (v !== undefined && v !== '') p.set(k, String(v))
     return `${base}?${p.toString()}`
   }
-
-  const calStep = 'grid size-11 place-items-center rounded-full text-2xl text-primary no-underline hover:bg-muted'
 
   return (
     <article className="pt-6 pb-16">
@@ -136,35 +125,19 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
           </section>
 
           {room && (
-            <Card id="calendar" role="region" className="gap-0 px-3 py-4 sm:p-5" aria-labelledby="calendar-title">
-              <h2 id="calendar-title" className="mb-1 text-2xl font-extrabold tracking-tight">{d.calendarTitle}</h2>
-              <p className="mb-4 text-muted-foreground">
-                {d.calendarFor} <strong className="text-foreground">{room.name}</strong>
-              </p>
-              <div className="mb-3 flex items-center justify-between">
-                {month > firstMonth ? (
-                  <Link href={`${query({ month: prevMonth(month) })}#calendar`} aria-label={d.prevMonth} className={calStep}>‹</Link>
-                ) : (
-                  <span className="size-11" aria-hidden="true" />
-                )}
-                <h3 className="text-xl font-extrabold">{monthLabel(month, locale)}</h3>
-                {month < lastMonth ? (
-                  <Link href={`${query({ month: nextMonth(month) })}#calendar`} aria-label={d.nextMonth} className={calStep}>›</Link>
-                ) : (
-                  <span className="size-11" aria-hidden="true" />
-                )}
-              </div>
-              <MonthGrid
-                locale={locale}
-                month={month}
-                nights={calendar}
-                selFrom={stay?.ok ? stay.from : undefined}
-                selTo={stay?.ok ? stay.to : undefined}
-                dayLink={(day) => `${query({ checkIn: day, checkOut: addDays(day, 1), qty })}#stay`}
-              />
-              <Legend locale={locale} />
-              <p className="mt-3 max-w-[65ch] text-sm text-muted-foreground">{d.priceNote}</p>
-            </Card>
+            <CalendarCard
+              locale={locale}
+              title={d.calendarTitle}
+              subject={room.name}
+              month={month}
+              prevHref={month > firstMonth ? `${query({ month: prevMonth(month) })}#calendar` : undefined}
+              nextHref={month < lastMonth ? `${query({ month: nextMonth(month) })}#calendar` : undefined}
+              nights={calendar}
+              selFrom={stay?.ok ? stay.from : undefined}
+              selTo={stay?.ok ? stay.to : undefined}
+              dayLink={(day) => `${query({ checkIn: day, checkOut: addDays(day, 1), qty })}#stay`}
+              note={d.priceNote}
+            />
           )}
         </div>
 
@@ -259,118 +232,5 @@ function RoomRow({ r, locale, selected, link }: { r: RoomType; locale: Locale; s
       </div>
       <FromPrice amount={fromPrice(r)} locale={locale} className="sm:text-right" />
     </li>
-  )
-}
-
-/** Cell look per price tier: the darker the indigo, the higher the price. */
-const CELL_TONE = {
-  weekday: 'bg-card border-stone-2 text-foreground',
-  weekend: 'bg-indigo-tint border-indigo-tint text-foreground',
-  holiday: 'bg-primary border-primary text-primary-foreground',
-  override: 'bg-card border-2 border-primary text-foreground',
-  none: 'hatched border-stone-2 text-muted-foreground',
-} as const
-
-function MonthGrid({
-  locale,
-  month,
-  nights,
-  selFrom,
-  selTo,
-  dayLink,
-}: {
-  locale: Locale
-  month: string
-  nights: NightQuote[]
-  selFrom?: string
-  selTo?: string
-  dayLink: (day: string) => string
-}) {
-  const d = t(locale)
-  const byDay = new Map(nights.map((n) => [n.day, n]))
-  const first = `${month}-01`
-  const lead = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7
-  const slots: (string | null)[] = Array.from({ length: lead }, () => null)
-  for (let day = first; day.startsWith(month); day = addDays(day, 1)) slots.push(day)
-  while (slots.length % 7) slots.push(null)
-  const weeks = Array.from({ length: slots.length / 7 }, (_, i) => slots.slice(i * 7, i * 7 + 7))
-  const base = 'grid h-full min-w-0 content-between overflow-hidden rounded-md border p-1 text-xs leading-tight no-underline sm:p-1.5'
-
-  const cell = (day: string) => {
-    const n = byDay.get(day)
-    const dom = Number(day.slice(8))
-    if (!n) {
-      return (
-        <span className={cn(base, 'border-dashed border-stone-2 text-[#8a9086]')}>
-          <span className="font-bold">{dom}</span>
-        </span>
-      )
-    }
-    const left = shownUnits(n.available)
-    const tone = n.available > 0 ? n.kind : 'none'
-    const few = n.available > 0 && n.available <= 2
-    const inStay = Boolean(selFrom && selTo && day >= selFrom && day < selTo)
-    const leftCls = cn(
-      'text-[0.7rem]',
-      tone === 'holiday' ? 'text-indigo-tint' : 'text-muted-foreground',
-      few && (tone === 'holiday' ? 'font-bold text-pink-200' : 'font-bold text-highlight'),
-      !few && tone !== 'none' && 'hidden sm:block',
-    )
-    const cls = cn(base, CELL_TONE[tone], inStay && 'shadow-[inset_0_-5px_0_var(--pink)]')
-    if (n.available <= 0) {
-      return (
-        <span className={cls}>
-          <span className="font-bold">{dom}</span>
-          <span className={leftCls}>{d.soldOut}</span>
-        </span>
-      )
-    }
-    return (
-      <Link
-        href={dayLink(day)}
-        className={cn(cls, 'hover:outline-2 hover:-outline-offset-1 hover:outline-indigo-2')}
-        aria-label={`${dayLabel(day, locale)}: ${formatVND(n.price, locale)}, ${d.roomsLeft(left)}`}
-      >
-        <span className="font-bold" aria-hidden="true">{dom}</span>
-        <span className="text-[0.7rem] font-extrabold tracking-tighter min-[360px]:text-[0.78rem] sm:text-[0.95rem]" aria-hidden="true">{formatShortVND(n.price, locale)}</span>
-        <span className={leftCls} aria-hidden="true">{d.roomsLeft(left)}</span>
-      </Link>
-    )
-  }
-
-  return (
-    <table className="-mx-0.5 w-[calc(100%+4px)] table-fixed border-separate border-spacing-0.5 sm:-mx-1 sm:w-[calc(100%+8px)] sm:border-spacing-1">
-      <caption className="sr-only">{monthLabel(month, locale)}</caption>
-      <thead>
-        <tr>
-          {d.weekdays.map((w) => (
-            <th key={w} scope="col" className="pb-1.5 text-center text-sm font-bold text-muted-foreground">{w}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {weeks.map((week, i) => (
-          <tr key={i}>
-            {week.map((day, j) => (
-              <td key={day ?? `blank-${i}-${j}`} className="h-[58px] p-0 align-top sm:h-[72px]">{day ? cell(day) : null}</td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
-function Legend({ locale }: { locale: Locale }) {
-  const l = t(locale).legend
-  return (
-    <ul className="mt-4 mb-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
-      {(['weekday', 'weekend', 'holiday', 'override', 'none'] as const).map((k) => (
-        <li key={k} className="flex items-center gap-1.5">
-          <span className={cn('inline-block size-[18px] rounded border', CELL_TONE[k])} aria-hidden="true" />
-          {l[k]}
-        </li>
-      ))}
-    </ul>
   )
 }

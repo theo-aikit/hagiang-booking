@@ -1,7 +1,7 @@
 import { Be_Vietnam_Pro } from 'next/font/google'
 import Link from 'next/link'
 import React from 'react'
-import { href, t, type Locale } from '../i18n'
+import { busPath, href, t, type Locale } from '../i18n'
 import { cn } from '../utils'
 import { LangSwitch } from './LangSwitch'
 import '../globals.css'
@@ -32,6 +32,9 @@ export function RootDocument({ locale, children }: { locale: Locale; children: R
             <nav aria-label={locale === 'vi' ? 'Chính' : 'Main'} className="flex items-center gap-5">
               <Link href={href(locale)} className="hidden font-medium no-underline hover:underline sm:inline">
                 {d.homestays}
+              </Link>
+              <Link href={busPath(locale)} className="hidden font-medium no-underline hover:underline sm:inline">
+                {d.buses}
               </Link>
               <LangSwitch to={other} label={d.switchLang} />
             </nav>

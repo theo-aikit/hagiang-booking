@@ -1,5 +1,5 @@
 import type { CollectionConfig } from 'payload'
-import { activeProductRead, isStaff } from '../lib/access'
+import { activeProductRead, isStaff, staffOnlyField } from '../lib/access'
 import { validateTime } from '../lib/validate'
 import { syncInventory } from '../lib/inventory'
 import { busSku } from '../lib/sku'
@@ -68,7 +68,8 @@ export const BusRoutes: CollectionConfig = {
             { label: 'Limousine', value: 'limousine' },
           ],
         },
-        { name: 'seatsPerTrip', type: 'number', required: true, min: 1, admin: { description: 'Số cabin bán mỗi chuyến (1 cabin = 1 đơn vị tồn)' } },
+        // Staff only: seatsPerTrip minus the public cabins-left count would reveal held + sold.
+        { name: 'seatsPerTrip', type: 'number', required: true, min: 1, access: { read: staffOnlyField }, admin: { description: 'Số cabin bán mỗi chuyến (1 cabin = 1 đơn vị tồn)' } },
         { name: 'personsPerCabin', type: 'number', required: true, min: 1, defaultValue: 1 },
         { name: 'oneWayPrice', type: 'number', required: true, min: 0, admin: { description: 'VND/cabin/chiều' } },
         { name: 'roundTripPrice', type: 'number', min: 0, admin: { description: 'VND/cabin, khứ hồi' } },

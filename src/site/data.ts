@@ -3,6 +3,9 @@ import type { Where } from 'payload'
 import type { Destination, Media, Provider, RoomType } from '@/payload-types'
 import { getPayloadClient } from '@/lib/payload'
 import type { Locale } from './i18n'
+import { quoteBus, tripLegs, type BusQuote } from '@/lib/bus'
+import { busLegAvailability, publicBusRoutes, type PublicBusRoute } from '@/lib/busAvailability'
+import type { BusSearch } from './busSearch'
 
 /*
  * Every read here runs with public access (overrideAccess: false, no user), so the site shows
@@ -111,4 +114,48 @@ export const getHomestay = cache(async (slug: string, locale: Locale): Promise<H
     images: (provider.images ?? []).filter((i): i is Media => typeof i === 'object' && i !== null && Boolean(i.url)),
     rooms: rooms.docs.map((r) => ({ ...r, provider: provider.id })),
   }
+})
+
+export type BusTripRow = {
+  route: PublicBusRoute
+  departure: string
+  returnDeparture?: string | null
+  quotes: BusQuote[]
+  /** Cheapest bookable total, for sorting. */
+  best?: number
+}
+
+/** Bus routes for a search, with a quote per cabin kind. Public access only. */
+export const searchBusTrips = async (s: BusSearch, locale: Locale): Promise<BusTripRow[]> => {
+  const payload = await getPayloadClient()
+  const routes = (await publicBusRoutes(payload, { locale })).filter((r) =>
+    s.trip === 'round_trip' ? r.outboundDeparture && r.returnDeparture : s.dir === 'outbound' ? r.outboundDeparture : r.returnDeparture,
+  )
+  const legs = tripLegs(s.trip, s.dir, s.day, s.ret)
+  const avail = await busLegAvailability(payload, routes, legs)
+  const rows = routes.map((route) => {
+    const quotes = route.cabins
+      .filter((c) => !s.kind || c.kind === s.kind)
+      .map((c) => quoteBus(c, s.trip, s.n, legs.map((l) => avail.get(`${route.id}:${c.kind}:${l.direction}:${l.day}`) ?? 0)))
+    const bookable = quotes.filter((q) => q.bookable).map((q) => q.total)
+    return {
+      route,
+      departure: (s.trip === 'one_way' && s.dir === 'return' ? route.returnDeparture : route.outboundDeparture) ?? '',
+      returnDeparture: s.trip === 'round_trip' ? route.returnDeparture : undefined,
+      quotes,
+      best: bookable.length ? Math.min(...bookable) : undefined,
+    }
+  })
+  rows.sort((a, b) =>
+    s.sort === 'price'
+      ? (a.best ?? Infinity) - (b.best ?? Infinity) || a.departure.localeCompare(b.departure)
+      : a.departure.localeCompare(b.departure),
+  )
+  return rows.filter((r) => r.quotes.length)
+}
+
+/** One route by id, public access only; cached per request. */
+export const getBusRoute = cache(async (id: number, locale: Locale): Promise<PublicBusRoute | null> => {
+  const payload = await getPayloadClient()
+  return (await publicBusRoutes(payload, { ids: [id], locale }))[0] ?? null
 })
