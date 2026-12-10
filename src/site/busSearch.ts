@@ -1,6 +1,6 @@
 import { addDays, todayVN } from '@/lib/days'
 import { INVENTORY_WINDOW_DAYS } from '@/lib/inventory'
-import type { TripType } from '@/lib/bus'
+import { isCabinKind, type TripType } from '@/lib/bus'
 import type { Direction } from '@/lib/sku'
 import { isValidDay } from '@/lib/validate'
 import { firstParam } from './meta'
@@ -32,20 +32,22 @@ export const parseBusSearch = (sp: SP, today = todayVN()): BusSearch => {
   const rawDay = firstParam(sp.day)
   const rawRet = firstParam(sp.ret)
   let valid = true
+  // A round trip returns at least one day after it leaves, so it must leave before the last day.
+  const lastDepart = trip === 'round_trip' ? addDays(last, -1) : last
   let day = addDays(today, 1)
   if (rawDay !== undefined) {
-    if (isValidDay(rawDay) && rawDay >= today && rawDay <= last) day = rawDay
+    if (isValidDay(rawDay) && rawDay >= today && rawDay <= lastDepart) day = rawDay
     else valid = false
   }
   let ret: string | undefined
   if (trip === 'round_trip') {
     ret = addDays(day, 3) <= last ? addDays(day, 3) : last
     if (rawRet !== undefined) {
-      if (isValidDay(rawRet) && rawRet >= day && rawRet <= last) ret = rawRet
+      if (isValidDay(rawRet) && rawRet > day && rawRet <= last) ret = rawRet
       else valid = false
     }
   }
-  return { dir, trip, day, ret, n, kind: kind && /^[a-z_]{1,20}$/.test(kind) ? kind : undefined, sort, valid }
+  return { dir, trip, day, ret, n, kind: isCabinKind(kind) ? kind : undefined, sort, valid }
 }
 
 export const busSearchQuery = (s: BusSearch, over: Partial<Record<string, string | number | undefined>> = {}): string => {

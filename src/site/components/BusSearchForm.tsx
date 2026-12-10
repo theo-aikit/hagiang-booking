@@ -1,7 +1,7 @@
 import { addDays, todayVN } from '@/lib/days'
 import { INVENTORY_WINDOW_DAYS } from '@/lib/inventory'
 import { MAX_PERSONS, type BusSearch } from '../busSearch'
-import { t, type Locale } from '../i18n'
+import { kindLabel, t, type Locale } from '../i18n'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
@@ -54,7 +54,7 @@ export function BusSearchForm({
       </div>
       <div className="grid min-w-0 gap-1.5">
         <Label htmlFor="ret">{b.returnDay}</Label>
-        <Input id="ret" type="date" name="ret" min={today} max={last} defaultValue={s.ret} className="px-2" />
+        <Input id="ret" type="date" name="ret" min={addDays(s.day, 1)} max={last} defaultValue={s.ret} className="px-2" />
       </div>
       <div className="grid min-w-0 gap-1.5">
         <Label htmlFor="n">{b.persons}</Label>
@@ -66,7 +66,7 @@ export function BusSearchForm({
           <option value="">{b.allKinds}</option>
           {kinds.map((k) => (
             <option key={k} value={k}>
-              {b.kinds[k] ?? k}
+              {kindLabel(locale, k)}
             </option>
           ))}
         </select>

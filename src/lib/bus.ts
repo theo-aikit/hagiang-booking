@@ -2,6 +2,10 @@ import type { Direction } from './sku'
 
 export type TripType = 'one_way' | 'round_trip'
 
+export const CABIN_KINDS = ['single', 'double', 'sleeper', 'limousine'] as const
+export type CabinKind = (typeof CABIN_KINDS)[number]
+export const isCabinKind = (v: unknown): v is CabinKind => typeof v === 'string' && (CABIN_KINDS as readonly string[]).includes(v)
+
 export type CabinPricing = {
   kind: string
   personsPerCabin: number

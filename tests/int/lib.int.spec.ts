@@ -134,6 +134,9 @@ describe('bus search params', () => {
     expect(parseBusSearch({ day: '2099-01-01' }, today).valid).toBe(false)
     expect(parseBusSearch({ trip: 'round_trip', day: '2027-01-12', ret: '2027-01-11' }, today)).toMatchObject({ ret: '2027-01-15', valid: false })
   })
+  it('round trips return at least a day later', () => {
+    expect(parseBusSearch({ trip: 'round_trip', day: '2027-01-12', ret: '2027-01-12' }, today).valid).toBe(false)
+  })
   it('round trips always start outbound', () => {
     expect(parseBusSearch({ trip: 'round_trip', dir: 'return', day: '2027-01-12', ret: '2027-01-14' }, today)).toMatchObject({
       dir: 'outbound',
@@ -143,6 +146,8 @@ describe('bus search params', () => {
   })
   it('ignores odd cabin kinds', () => {
     expect(parseBusSearch({ kind: '<script>' }, today).kind).toBeUndefined()
+    expect(parseBusSearch({ kind: 'constructor' }, today).kind).toBeUndefined()
+    expect(parseBusSearch({ kind: 'double' }, today).kind).toBe('double')
   })
 })
 

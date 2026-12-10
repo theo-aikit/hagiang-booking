@@ -139,6 +139,8 @@ const dict = {
       back: 'Tất cả chuyến xe',
       legRound: (a: string, b: string) => `Đi ${a}, về ${b}`,
       returnAt: (t: string) => `Chiều về ${t}`,
+      noService: 'Nhà xe không chạy chiều này.',
+      deposit: (p: number) => `Cọc ${p}% chuyển thẳng cho nhà xe sau khi được xác nhận.`,
     },
     footer: 'Đặt trực tiếp với homestay và nhà xe ở Hà Giang. Tiền cọc chuyển thẳng cho đối tác.',
   },
@@ -233,10 +235,16 @@ const dict = {
       back: 'All buses',
       legRound: (a: string, b: string) => `Out ${a}, back ${b}`,
       returnAt: (t: string) => `Return ${t}`,
+      noService: 'This operator does not run that direction.',
+      deposit: (p: number) => `A ${p}% deposit goes straight to the operator after they confirm.`,
     },
     footer: 'Book directly with homestays and bus operators in Ha Giang. Deposits go straight to the host.',
   },
 }
 
 export type Dict = (typeof dict)['vi']
+
+/** Cabin kind label; own keys only, so odd input never reads the object prototype. */
+export const kindLabel = (locale: Locale, kind: string): string =>
+  Object.hasOwn(dict[locale].bus.kinds, kind) ? dict[locale].bus.kinds[kind] : kind
 export const t = (locale: Locale): Dict => dict[locale]

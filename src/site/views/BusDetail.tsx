@@ -13,7 +13,7 @@ import { Badge } from '../components/ui/badge'
 import { Card } from '../components/ui/card'
 import { busSearchQuery, parseBusSearch } from '../busSearch'
 import { getBusRoute } from '../data'
-import { busPath, formatVND, t, type Locale } from '../i18n'
+import { busPath, formatVND, kindLabel, t, type Locale } from '../i18n'
 import { firstParam } from '../meta'
 import { MONTH_RE, monthOf, nextMonth, prevMonth } from '../months'
 import { cn } from '../utils'
@@ -58,7 +58,8 @@ export async function BusDetailPage({ locale, rawId, searchParams }: { locale: L
   // Calendar: cabin kind, direction and month from the query.
   const today = todayVN()
   const lastDay = addDays(today, INVENTORY_WINDOW_DAYS - 1)
-  const calKind = route.cabins.find((c) => c.kind === firstParam(searchParams.cal))?.kind ?? s.kind ?? route.cabins[0]?.kind
+  const hasKind = (k?: string) => route.cabins.find((c) => c.kind === k)?.kind
+  const calKind = hasKind(firstParam(searchParams.cal)) ?? hasKind(s.kind) ?? route.cabins[0]?.kind
   const calDir: Direction = firstParam(searchParams.cdir) === 'return' && runs('return') ? 'return' : runs('outbound') ? 'outbound' : 'return'
   const wantMonth = firstParam(searchParams.month)
   let month = wantMonth && MONTH_RE.test(wantMonth) ? wantMonth : monthOf(s.day)
@@ -69,6 +70,12 @@ export async function BusDetailPage({ locale, rawId, searchParams }: { locale: L
   const calendar = calKind && calTo > calFrom ? await busCalendar(payload, route, calKind, calDir, calFrom, calTo) : []
   const link = (over: Record<string, string | number | undefined>) =>
     `${base}?${busSearchQuery(s, { cal: calKind, cdir: calDir, month, ...over })}`
+  // A calendar click picks that leg's date and keeps the trip type; a round trip keeps ret after day.
+  const pickDay = (day: string): Record<string, string | undefined> => {
+    if (s.trip === 'one_way') return { trip: 'one_way', dir: calDir, day, ret: undefined }
+    if (calDir === 'outbound') return { day, ret: s.ret && s.ret > day ? s.ret : addDays(day, 1) }
+    return day > s.day ? { ret: day } : { day: addDays(day, -1) < today ? today : addDays(day, -1), ret: day > today ? day : addDays(today, 1) }
+  }
   const dirLabel = (dir: Direction) => (dir === 'outbound' ? b.outbound : b.returnDir)
 
   const pickupGroups: { city: string; points: NonNullable<typeof route.pickupPoints> }[] = []
@@ -123,7 +130,7 @@ export async function BusDetailPage({ locale, rawId, searchParams }: { locale: L
                   <div>
                     <h3 className="font-bold">
                       <Link href={`${link({ cal: c.kind })}#calendar`} aria-current={c.kind === calKind ? 'true' : undefined} className="text-foreground">
-                        {b.kinds[c.kind] ?? c.kind}
+                        {kindLabel(locale, c.kind)}
                       </Link>
                     </h3>
                     <p className="text-sm text-muted-foreground">{b.fits(c.personsPerCabin)}</p>
@@ -184,24 +191,14 @@ export async function BusDetailPage({ locale, rawId, searchParams }: { locale: L
               <CalendarCard
                 locale={locale}
                 title={b.calendarTitle}
-                subject={b.calendarSubject(b.kinds[calKind] ?? calKind, dirLabel(calDir))}
+                subject={b.calendarSubject(kindLabel(locale, calKind), dirLabel(calDir))}
                 month={month}
                 prevHref={month > monthOf(today) ? `${link({ month: prevMonth(month) })}#calendar` : undefined}
                 nextHref={month < monthOf(lastDay) ? `${link({ month: nextMonth(month) })}#calendar` : undefined}
                 nights={calendar}
                 selFrom={calDir === legs[0].direction ? legs[0].day : legs[1]?.day}
                 selTo={addDays((calDir === legs[0].direction ? legs[0].day : legs[1]?.day) ?? s.day, 1)}
-                dayLink={(day) =>
-                  `${base}?${busSearchQuery(s, {
-                    trip: 'one_way',
-                    dir: calDir,
-                    day,
-                    ret: undefined,
-                    cal: calKind,
-                    cdir: calDir,
-                    month,
-                  })}#quote`
-                }
+                dayLink={(day) => `${base}?${busSearchQuery(s, { ...pickDay(day), cal: calKind, cdir: calDir, month })}#quote`}
                 note={b.priceNote}
                 legend={['busDay', 'busNone']}
               />
@@ -222,13 +219,14 @@ export async function BusDetailPage({ locale, rawId, searchParams }: { locale: L
               <p className="mb-2 font-bold">
                 {tripSummary(s, locale)} · {d.guests(s.n)}
               </p>
-              <ul className="grid gap-3">
+              {!legsRun && <p className="text-sm text-muted-foreground">{b.noService}</p>}
+              <ul className={cn('grid gap-3', !legsRun && 'hidden')}>
                 {quotes
                   .filter((q) => !s.kind || q.kind === s.kind)
                   .map((q) => (
                     <li key={q.kind} className="grid gap-0.5">
                       <span className="text-sm">
-                        {b.cabins(q.cabins)} × {b.kinds[q.kind] ?? q.kind}
+                        {b.cabins(q.cabins)} × {kindLabel(locale, q.kind)}
                       </span>
                       {q.bookable ? (
                         <>
@@ -245,7 +243,7 @@ export async function BusDetailPage({ locale, rawId, searchParams }: { locale: L
               </ul>
             </div>
             {typeof route.operator.depositPercent === 'number' && (
-              <p className="mt-3 text-sm text-muted-foreground">{d.deposit(route.operator.depositPercent)}</p>
+              <p className="mt-3 text-sm text-muted-foreground">{b.deposit(route.operator.depositPercent)}</p>
             )}
             <p className="mt-3 text-sm text-muted-foreground">{b.bookingSoon}</p>
           </Card>

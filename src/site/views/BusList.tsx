@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
+import { CABIN_KINDS } from '@/lib/bus'
 import Link from 'next/link'
 import { Badge } from '../components/ui/badge'
 import { Card, CardContent } from '../components/ui/card'
 import { BusSearchForm } from '../components/BusSearchForm'
 import { parseBusSearch, busSearchQuery, type BusSearch } from '../busSearch'
 import { searchBusTrips, type BusTripRow } from '../data'
-import { busPath, dayLabel, formatVND, t, type Locale } from '../i18n'
+import { busPath, dayLabel, formatVND, kindLabel, t, type Locale } from '../i18n'
 import { alternates } from '../meta'
 import { cn } from '../utils'
 
@@ -32,7 +33,7 @@ export async function BusListPage({ locale, searchParams }: { locale: Locale; se
   const b = t(locale).bus
   const s = parseBusSearch(searchParams)
   const rows = await searchBusTrips(s, locale)
-  const kinds = Object.keys(b.kinds)
+  const kinds = [...CABIN_KINDS]
 
   return (
     <>
@@ -113,7 +114,7 @@ function TripRow({ row, s, locale }: { row: BusTripRow; s: BusSearch; locale: Lo
               )}
             >
               <div>
-                <p className="font-bold">{b.kinds[q.kind] ?? q.kind}</p>
+                <p className="font-bold">{kindLabel(locale, q.kind)}</p>
                 <p className="text-sm text-muted-foreground">
                   {b.fits(q.personsPerCabin)} · {formatVND(q.farePerCabin, locale)}
                   {b.perCabin}

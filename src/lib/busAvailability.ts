@@ -5,6 +5,12 @@ import { availableUnits, type InventoryDay, type NightQuote } from './pricing'
 import { busSku, type Direction } from './sku'
 
 export const MAX_BUS_ROUTES = 20
+/** Safety cap for listing every route on the search page. */
+export const MAX_LISTED_ROUTES = 100
+
+/** A route runs a direction only when it has a departure time for it. */
+export const runsDirection = (r: { outboundDeparture?: string | null; returnDeparture?: string | null }, dir: Direction): boolean =>
+  Boolean(dir === 'outbound' ? r.outboundDeparture : r.returnDeparture)
 
 type Leg = { direction: Direction; day: string }
 
@@ -23,7 +29,7 @@ export const publicBusRoutes = async (payload: Payload, opts: { ids?: number[]; 
     collection: 'bus-routes',
     where: opts.ids ? { id: { in: opts.ids } } : {},
     overrideAccess: false,
-    pagination: false,
+    limit: opts.ids ? opts.ids.length : MAX_LISTED_ROUTES,
     depth: 1,
     locale: opts.locale,
     sort: 'outboundDeparture',
@@ -57,7 +63,9 @@ export const busLegAvailability = async (
   routes: PublicBusRoute[],
   legs: Leg[],
 ): Promise<Map<string, number>> => {
-  const skus = routes.flatMap((r) => r.cabins.flatMap((c) => legs.map((l) => busSku(r.id, c.kind, l.direction))))
+  const skus = routes.flatMap((r) =>
+    r.cabins.flatMap((c) => legs.filter((l) => runsDirection(r, l.direction)).map((l) => busSku(r.id, c.kind, l.direction))),
+  )
   const days = [...new Set(legs.map((l) => l.day))]
   const out = new Map<string, number>()
   if (!skus.length) return out
@@ -84,7 +92,10 @@ export const busCalendar = async (
   direction: Direction,
   from: string,
   to: string,
-): Promise<NightQuote[]> => (await busCalendars(payload, [route], direction, from, to))[String(route.id)]?.[kind] ?? []
+): Promise<NightQuote[]> => {
+  const all = (await busCalendars(payload, [route], direction, from, to))[String(route.id)] ?? {}
+  return Object.hasOwn(all, kind) ? all[kind] : []
+}
 
 /** Public calendar for many routes in one query: one-way price and cabins free per kind and day. */
 export const busCalendars = async (
@@ -94,6 +105,7 @@ export const busCalendars = async (
   from: string,
   to: string,
 ): Promise<Record<string, Record<string, NightQuote[]>>> => {
+  routes = routes.filter((r) => runsDirection(r, direction))
   const skus = routes.flatMap((r) => r.cabins.map((c) => busSku(r.id, c.kind, direction)))
   if (!skus.length) return {}
   const inv = await payload.find({

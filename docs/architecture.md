@@ -44,7 +44,7 @@ requested → confirmed_by_staff → deposit_pending → deposited → completed
 
 Code: `src/lib/pricing.ts` (hàm thuần, có test).
 
-Giá phòng mỗi đêm: `inventory.priceOverride` nếu có, nếu không thì giá lễ (ngày có trong `holidays`), giá cuối tuần (tối thứ 6, thứ 7), hoặc giá ngày thường. Giá lễ thiếu thì dùng giá cuối tuần, rồi giá ngày thường; giá cuối tuần thiếu thì dùng giá ngày thường. Sau đó trừ `webDiscount` (kể cả khi ghi đè giá), không dưới 0. Giá xe (`src/lib/bus.ts`) tính theo cabin: số cabin = số người chia `personsPerCabin`, làm tròn lên. Khứ hồi dùng `roundTripPrice`, thiếu thì bằng hai lần giá một chiều, và cần đủ cabin ở cả chiều đi (ngày đi) lẫn chiều về (ngày về). Khứ hồi luôn bắt đầu bằng chiều Hà Nội → Hà Giang.
+Giá phòng mỗi đêm: `inventory.priceOverride` nếu có, nếu không thì giá lễ (ngày có trong `holidays`), giá cuối tuần (tối thứ 6, thứ 7), hoặc giá ngày thường. Giá lễ thiếu thì dùng giá cuối tuần, rồi giá ngày thường; giá cuối tuần thiếu thì dùng giá ngày thường. Sau đó trừ `webDiscount` (kể cả khi ghi đè giá), không dưới 0. Giá xe (`src/lib/bus.ts`) tính theo cabin: số cabin = số người chia `personsPerCabin`, làm tròn lên. Khứ hồi dùng `roundTripPrice`, thiếu thì bằng hai lần giá một chiều, và cần đủ cabin ở cả chiều đi (ngày đi) lẫn chiều về (ngày về). Khứ hồi luôn bắt đầu bằng chiều Hà Nội → Hà Giang và về sau ít nhất một ngày. Tuyến không có giờ chạy một chiều thì không bán chiều đó (tồn chỗ chiều đó bằng 0). `priceOverride` trong tồn chỗ chưa áp dụng cho xe khách, chỉ cho phòng.
 
 ## Quyền truy cập
 

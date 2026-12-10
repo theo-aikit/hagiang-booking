@@ -319,6 +319,23 @@ describe('bus routes stay private where needed', () => {
     expect(JSON.stringify(body)).not.toMatch(/held|sold|total|seatsPerTrip|bank|999/)
   })
 
+  it('leaves out routes that do not run the asked direction', async () => {
+    const oneWay = await payload.create({
+      collection: 'bus-routes',
+      data: { name: `${TAG} route one way`, operator: (await payload.findByID({ collection: 'bus-routes', id: activeRoute, depth: 0 })).operator as number, origin: 'A', destinationName: 'B', outboundDeparture: '08:00', cabins: [{ kind: 'single', seatsPerTrip: 3, personsPerCabin: 1, oneWayPrice: 1 }] },
+    })
+    busSkus.push(`bus:${oneWay.id}:single:outbound`, `bus:${oneWay.id}:single:return`)
+    const from = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+    const d = new Date(`${from}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + 1)
+    const { GET } = await import('@/app/(public-api)/api/availability/bus/route')
+    const { NextRequest } = await import('next/server')
+    const body = await (await GET(new NextRequest(`http://localhost/api/availability/bus?ids=${oneWay.id}&direction=return&from=${from}&to=${d.toISOString().slice(0, 10)}`))).json()
+    expect(body.routes).toEqual({})
+    const ret = await payload.find({ collection: 'inventory', where: { sku: { equals: `bus:${oneWay.id}:single:return` } }, limit: 1 })
+    expect(ret.docs[0]?.total).toBe(0)
+  })
+
   it('rejects bad bus availability requests', async () => {
     const { GET } = await import('@/app/(public-api)/api/availability/bus/route')
     const { NextRequest } = await import('next/server')
