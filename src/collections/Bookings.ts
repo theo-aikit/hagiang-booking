@@ -402,7 +402,8 @@ export const Bookings: CollectionConfig = {
       type: 'textarea',
       virtual: true,
       label: 'Thêm ghi chú vào nhật ký',
-      admin: { description: 'Lưu đơn để ghi vào nhật ký (kèm email của bạn). Nhật ký không sửa hay xoá được.' },
+      // Virtual fields are read-only in the admin unless told otherwise.
+      admin: { readOnly: false, description: 'Lưu đơn để ghi vào nhật ký (kèm email của bạn). Nhật ký không sửa hay xoá được.' },
     },
     {
       name: 'staffLog',
