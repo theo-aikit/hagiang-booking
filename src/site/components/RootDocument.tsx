@@ -1,7 +1,9 @@
 import { Be_Vietnam_Pro } from 'next/font/google'
 import Link from 'next/link'
 import React from 'react'
-import { busPath, href, t, type Locale } from '../i18n'
+import { bt } from '../bookingText'
+import { CartLink } from '../cart/CartLink'
+import { busPath, href, lookupPath, t, type Locale } from '../i18n'
 import { cn } from '../utils'
 import { LangSwitch } from './LangSwitch'
 import '../globals.css'
@@ -29,13 +31,17 @@ export function RootDocument({ locale, children }: { locale: Locale; children: R
               <KarstMark className="h-5 w-10 fill-stone" />
               <span>{d.siteName}</span>
             </Link>
-            <nav aria-label={locale === 'vi' ? 'Chính' : 'Main'} className="flex items-center gap-5">
+            <nav aria-label={locale === 'vi' ? 'Chính' : 'Main'} className="flex items-center gap-4 sm:gap-5">
               <Link href={href(locale)} className="hidden font-medium no-underline hover:underline sm:inline">
                 {d.homestays}
               </Link>
               <Link href={busPath(locale)} className="hidden font-medium no-underline hover:underline sm:inline">
                 {d.buses}
               </Link>
+              <Link href={lookupPath(locale)} className="hidden font-medium no-underline hover:underline md:inline">
+                {bt(locale).lookupTitle}
+              </Link>
+              <CartLink locale={locale} />
               <LangSwitch to={other} label={d.switchLang} />
             </nav>
           </div>

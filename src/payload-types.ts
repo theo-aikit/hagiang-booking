@@ -80,6 +80,7 @@ export interface Config {
     posts: Post;
     media: Media;
     users: User;
+    'rate-limits': RateLimit;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -100,6 +101,7 @@ export interface Config {
     posts: PostsSelect<false> | PostsSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
+    'rate-limits': RateLimitsSelect<false> | RateLimitsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -148,9 +150,14 @@ export interface Booking {
   code?: string | null;
   status: 'requested' | 'confirmed_by_staff' | 'deposit_pending' | 'deposited' | 'completed' | 'expired' | 'cancelled';
   holdExpiresAt?: string | null;
+  /**
+   * Hệ thống tự cập nhật theo trạng thái đơn. Huỷ / hết hạn nhả chỗ; đã cọc chuyển giữ thành bán.
+   */
+  inventoryState?: ('none' | 'held' | 'sold' | 'released') | null;
   customerName: string;
   phone: string;
   email?: string | null;
+  zalo?: string | null;
   adults?: number | null;
   children?: number | null;
   locale?: ('vi' | 'en') | null;
@@ -190,6 +197,10 @@ export interface Booking {
   total: number;
   depositTotal?: number | null;
   customerNote?: string | null;
+  /**
+   * Lúc khách đồng ý cho xử lý dữ liệu cá nhân (Nghị định 13/2023)
+   */
+  consentAt?: string | null;
   staffLog?:
     | {
         at?: string | null;
@@ -626,6 +637,18 @@ export interface Post {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "rate-limits".
+ */
+export interface RateLimit {
+  id: number;
+  key: string;
+  windowStart: string;
+  count: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -699,6 +722,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'users';
         value: number | User;
+      } | null)
+    | ({
+        relationTo: 'rate-limits';
+        value: number | RateLimit;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -750,9 +777,11 @@ export interface BookingsSelect<T extends boolean = true> {
   code?: T;
   status?: T;
   holdExpiresAt?: T;
+  inventoryState?: T;
   customerName?: T;
   phone?: T;
   email?: T;
+  zalo?: T;
   adults?: T;
   children?: T;
   locale?: T;
@@ -779,6 +808,7 @@ export interface BookingsSelect<T extends boolean = true> {
   total?: T;
   depositTotal?: T;
   customerNote?: T;
+  consentAt?: T;
   staffLog?:
     | T
     | {
@@ -1084,6 +1114,17 @@ export interface UsersSelect<T extends boolean = true> {
         createdAt?: T;
         expiresAt?: T;
       };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "rate-limits_select".
+ */
+export interface RateLimitsSelect<T extends boolean = true> {
+  key?: T;
+  windowStart?: T;
+  count?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

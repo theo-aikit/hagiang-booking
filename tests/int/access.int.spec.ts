@@ -47,12 +47,14 @@ beforeAll(async () => {
     collection: 'providers',
     data: { ...base, name: `${TAG} inactive`, slug: '', active: false },
   })
+  const roomIds: number[] = []
   for (const p of [provider, inactiveProvider]) {
     const room = await payload.create({
       collection: 'room-types',
       data: { provider: p.id, name: `${TAG} room ${p.id}`, capacity: 2, quantity: 1, weekdayPrice: 100000 },
     })
     roomSkus.push(`room:${room.id}`)
+    roomIds.push(room.id)
   }
   const booking = await payload.create({
     collection: 'bookings',
@@ -61,7 +63,7 @@ beforeAll(async () => {
       customerName: 'Guest',
       phone: '0911111111',
       total: 100000,
-      items: [{ kind: 'room', provider: provider.id, sku: 'room:0', startDay: '2027-01-01', endDay: '2027-01-02', quantity: 1, subtotal: 100000 }],
+      items: [{ kind: 'room', provider: provider.id, roomType: roomIds[0], sku: roomSkus[0], startDay: '2027-01-01', endDay: '2027-01-02', quantity: 1, subtotal: 100000 }],
     },
   })
   bookingId = booking.id
@@ -342,5 +344,115 @@ describe('bus routes stay private where needed', () => {
     for (const qs of ['ids=1&direction=up&from=2027-01-01&to=2027-01-02', 'ids=x&direction=outbound&from=2027-01-01&to=2027-01-02', 'ids=1&direction=outbound&from=2020-01-01&to=2020-01-02']) {
       expect((await GET(new NextRequest(`http://localhost/api/availability/bus?${qs}`))).status, qs).toBe(400)
     }
+  })
+})
+
+describe('guest booking routes keep other data private', () => {
+  let code = ''
+  let otherCode = ''
+  let roomId = 0
+  const sku = () => `room:${roomId}`
+  const post = async (path: string, body: unknown, headers: Record<string, string> = {}) => {
+    const { NextRequest } = await import('next/server')
+    return new NextRequest(`http://localhost${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-real-ip': `10.0.0.${Math.floor(Math.random() * 250)}`, ...headers },
+      body: JSON.stringify(body),
+    })
+  }
+  const day = (n: number) => {
+    const d = new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() + n)
+    return d.toISOString().slice(0, 10)
+  }
+  const bookBody = (phone: string, n: number) => ({
+    consent: true,
+    locale: 'vi',
+    name: 'Khách riêng tư',
+    phone,
+    email: 'guest@example.com',
+    adults: 2,
+    lines: [{ kind: 'room', roomTypeId: roomId, checkIn: day(n), checkOut: day(n + 1), quantity: 1 }],
+  })
+
+  beforeAll(async () => {
+    roomId = (await payload.create({ collection: 'room-types', data: { provider: provider.id, name: `${TAG} room booking`, capacity: 2, quantity: 3, weekdayPrice: 300000, weekendPrice: 300000 } })).id
+    roomSkus.push(sku())
+    const { POST } = await import('@/app/(public-api)/api/book/route')
+    const a = await POST(await post('/api/book', bookBody('0987 654 321', 5)))
+    expect(a.status).toBe(201)
+    code = (await a.json()).code
+    const b = await POST(await post('/api/book', bookBody('0977000111', 6)))
+    otherCode = (await b.json()).code
+  }, 120_000)
+  afterAll(async () => {
+    await payload.delete({ collection: 'bookings', where: { customerName: { equals: 'Khách riêng tư' } } })
+  }, 120_000)
+
+  it('the booking route answers with the new code and totals only', async () => {
+    const { POST } = await import('@/app/(public-api)/api/book/route')
+    const res = await POST(await post('/api/book', bookBody('0966000222', 7)))
+    const body = await res.json()
+    expect(Object.keys(body).sort()).toEqual(['code', 'depositTotal', 'ok', 'total'])
+  })
+
+  it('the booking route refuses non-JSON and cross-site posts, and prices sent by the client', async () => {
+    const { POST } = await import('@/app/(public-api)/api/book/route')
+    expect((await POST(await post('/api/book', bookBody('0966000333', 8), { 'content-type': 'text/plain' }))).status).toBe(415)
+    expect((await POST(await post('/api/book', bookBody('0966000333', 8), { origin: 'https://evil.example' }))).status).toBe(403)
+    const cheap = { ...bookBody('0966000444', 9), total: 1, lines: [{ ...bookBody('', 9).lines[0], subtotal: 1, price: 1 }] }
+    const res = await POST(await post('/api/book', cheap))
+    expect((await res.json()).total).toBe(300000)
+  })
+
+  it('anonymous REST create of bookings is still refused', async () => {
+    await expect(
+      payload.create({ collection: 'bookings', data: { status: 'requested', customerName: 'x', phone: '0900000000', total: 0, items: [{ kind: 'room', provider: provider.id, sku: 'room:1', startDay: '2027-01-01', quantity: 1, subtotal: 0 }] }, overrideAccess: false, user: null }),
+    ).rejects.toThrow(FORBIDDEN)
+  })
+
+  it('lookup needs both the code and the matching phone, and answers the same for any mismatch', async () => {
+    const { POST } = await import('@/app/(public-api)/api/booking/lookup/route')
+    const wrongPhone = await POST(await post('/api/booking/lookup', { code, phone: '0977000111' }))
+    const unknown = await POST(await post('/api/booking/lookup', { code: 'HG-HT-ZZZZZZ', phone: '0987654321' }))
+    const malformed = await POST(await post('/api/booking/lookup', { code: { $ne: '' }, phone: '0987654321' }))
+    for (const r of [wrongPhone, unknown, malformed]) {
+      expect(r.status).toBe(404)
+      expect(await r.json()).toEqual({ error: 'not_found' })
+    }
+    const ok = await POST(await post('/api/booking/lookup', { code: code.toLowerCase(), phone: '+84 987-654-321' }))
+    expect(ok.status).toBe(200)
+    const { booking } = await ok.json()
+    expect(booking.code).toBe(code)
+    expect(booking.deposits).toBeUndefined()
+    expect(JSON.stringify(booking)).not.toMatch(/0987654321|guest@example|Khách riêng tư|commission|staffLog|970436|123456789|OWNER NAME|0900000000|otherCode/)
+    expect(JSON.stringify(booking)).not.toContain(otherCode)
+  })
+
+  it('shows partner bank and VietQR only while the deposit is pending, only for partners in the booking', async () => {
+    const b = (await payload.find({ collection: 'bookings', where: { code: { equals: code } }, limit: 1 })).docs[0]
+    const { POST } = await import('@/app/(public-api)/api/booking/lookup/route')
+    for (const status of ['confirmed_by_staff', 'deposit_pending', 'deposited'] as const) {
+      await payload.update({ collection: 'bookings', id: b.id, data: { status } })
+      const res = await POST(await post('/api/booking/lookup', { code, phone: '0987654321' }))
+      const { booking } = await res.json()
+      if (status !== 'deposit_pending') {
+        expect(booking.deposits).toBeUndefined()
+        expect(JSON.stringify(booking)).not.toMatch(/123456789|OWNER NAME/)
+        continue
+      }
+      expect(booking.deposits).toHaveLength(1)
+      const d = booking.deposits[0]
+      expect(d).toMatchObject({ provider: provider.name, accountNumber: '123456789', accountName: 'OWNER NAME', amount: 150000, bankName: 'Vietcombank' })
+      expect(d.qr).toMatch(/^data:image\/svg\+xml;base64,/)
+      expect(JSON.stringify(booking)).not.toMatch(/0900000000|Owner|commission|999/)
+    }
+  })
+
+  it('rate limits lookups per code', async () => {
+    const { POST } = await import('@/app/(public-api)/api/booking/lookup/route')
+    let last = 0
+    for (let i = 0; i < 12; i++) last = (await POST(await post('/api/booking/lookup', { code: otherCode, phone: `09000000${10 + i}` }))).status
+    expect(last).toBe(429)
   })
 })

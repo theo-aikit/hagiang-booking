@@ -7,6 +7,7 @@ import { addDays, todayVN } from '@/lib/days'
 import { INVENTORY_WINDOW_DAYS } from '@/lib/inventory'
 import { getPayloadClient } from '@/lib/payload'
 import type { Direction } from '@/lib/sku'
+import { AddToCart } from '../cart/AddToCart'
 import { BusSearchForm } from '../components/BusSearchForm'
 import { CalendarCard } from '../components/PriceCalendar'
 import { Badge } from '../components/ui/badge'
@@ -234,6 +235,29 @@ export async function BusDetailPage({ locale, rawId, searchParams }: { locale: L
                           <span className={cn('text-sm', q.available <= 2 ? 'font-bold text-highlight' : 'text-moss')}>
                             {b.left(Math.min(q.available, 5))}
                           </span>
+                          {s.valid && (
+                            <AddToCart
+                              locale={locale}
+                              line={{
+                                kind: 'bus',
+                                routeId: route.id,
+                                cabinKind: q.kind,
+                                trip: s.trip,
+                                direction: s.trip === 'round_trip' ? 'outbound' : s.dir,
+                                day: s.day,
+                                returnDay: s.trip === 'round_trip' ? s.ret : undefined,
+                                persons: s.n,
+                                personsPerCabin: q.personsPerCabin,
+                                farePerCabin: q.farePerCabin,
+                                pickupPoints: (route.pickupPoints ?? []).map((p) => p.address),
+                                title: `${route.operator.name} · ${route.name} · ${kindLabel(locale, q.kind)}`,
+                                providerId: route.operator.id,
+                                providerName: route.operator.name,
+                                depositPercent: route.operator.depositPercent ?? null,
+                                href: `${base}?${busSearchQuery(s, { kind: q.kind })}`,
+                              }}
+                            />
+                          )}
                         </>
                       ) : (
                         <span className="text-sm text-muted-foreground">{q.available <= 0 ? b.soldOut : b.notEnough(q.cabins)}</span>

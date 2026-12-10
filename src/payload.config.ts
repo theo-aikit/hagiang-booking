@@ -14,6 +14,7 @@ import { RoomTypes } from './collections/RoomTypes'
 import { BusRoutes } from './collections/BusRoutes'
 import { Holidays } from './collections/Holidays'
 import { Inventory } from './collections/Inventory'
+import { RateLimits } from './collections/RateLimits'
 import { Bookings } from './collections/Bookings'
 import { Deposits } from './collections/Deposits'
 import { CommissionStatements } from './collections/CommissionStatements'
@@ -43,6 +44,7 @@ export default buildConfig({
     Posts,
     Media,
     Users,
+    RateLimits,
   ],
   localization: {
     locales: [

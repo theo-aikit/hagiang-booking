@@ -11,6 +11,7 @@ import { getPayloadClient } from '@/lib/payload'
 import { shownUnits } from '@/lib/pricing'
 import { dayLabel, formatVND, href, t, type Locale } from '../i18n'
 import { fromPrice, getHomestay, getLoopAreas } from '../data'
+import { AddToCart } from '../cart/AddToCart'
 import { alternates, firstParam } from '../meta'
 import { FromPrice, Placeholder } from './HomestayList'
 import { CalendarCard } from '../components/PriceCalendar'
@@ -179,6 +180,22 @@ export async function HomestayDetailPage({ locale, slug, searchParams }: { local
                         <>
                           <strong className="text-xl font-extrabold text-primary">{formatVND(total, locale)}</strong>
                           <span className="text-sm text-moss">{d.available(shownUnits(min))}</span>
+                          <AddToCart
+                            locale={locale}
+                            line={{
+                              kind: 'room',
+                              roomTypeId: r.id,
+                              checkIn: stay.from,
+                              checkOut: stay.to,
+                              quantity: qty,
+                              unitTotal: total / qty,
+                              title: `${provider.name} · ${r.name}`,
+                              providerId: provider.id,
+                              providerName: provider.name,
+                              depositPercent: provider.depositPercent ?? null,
+                              href: query({ room: r.id }),
+                            }}
+                          />
                         </>
                       ) : (
                         <span className="text-sm text-muted-foreground">{d.notAvailable}</span>

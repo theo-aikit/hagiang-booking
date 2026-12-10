@@ -1,6 +1,8 @@
 import { randomInt } from 'node:crypto'
-import type { CollectionConfig } from 'payload'
-import { isStaff } from '../lib/access'
+import { APIError, type CollectionBeforeChangeHook, type CollectionConfig } from 'payload'
+import { isAdmin, isStaff } from '../lib/access'
+import { holdsToSold, lineHolds, mergeHolds, releaseHolds, releaseSold, txFor, type Hold, type HoldLine } from '../lib/holds'
+import { busSku, roomSku } from '../lib/sku'
 import { isValidDay, validateDay } from '../lib/validate'
 
 export const BOOKING_STATUSES = [
@@ -25,6 +27,103 @@ export const bookingPrefix = (items: Item[] = []): string => {
   return 'HG-CB'
 }
 
+export const INVENTORY_STATES = [
+  { label: 'Không giữ chỗ', value: 'none' },
+  { label: 'Đang giữ', value: 'held' },
+  { label: 'Đã bán', value: 'sold' },
+  { label: 'Đã nhả', value: 'released' },
+] as const
+type InventoryState = (typeof INVENTORY_STATES)[number]['value']
+
+const RELEASE_STATUSES = new Set(['cancelled', 'expired'])
+const SOLD_STATUSES = new Set(['deposited', 'completed'])
+
+const relId = (v: unknown): number | string | undefined =>
+  v && typeof v === 'object' ? (v as { id?: number | string }).id : (v as number | string | undefined)
+
+type ItemData = {
+  kind?: string
+  provider?: unknown
+  roomType?: unknown
+  busRoute?: unknown
+  sku?: string
+  cabinKind?: string | null
+  fareType?: 'one_way' | 'round_trip' | null
+  startDay?: string
+  endDay?: string | null
+  quantity?: number
+}
+
+const holdsOf = (items: ItemData[] | null | undefined): Hold[] =>
+  mergeHolds(
+    (items ?? [])
+      .filter((i) => i.sku && i.startDay && i.quantity && (i.kind === 'room' || i.kind === 'bus'))
+      .flatMap((i) => lineHolds(i as HoldLine)),
+  )
+const sameHolds = (a: Hold[], b: Hold[]) => JSON.stringify(a) === JSON.stringify(b)
+
+/** Each line's provider and sku must belong to its room type or bus route (issue #7). */
+const checkItems: CollectionBeforeChangeHook = async ({ data, req }) => {
+  for (const [n, item] of ((data.items ?? []) as ItemData[]).entries()) {
+    const provider = relId(item.provider)
+    if (item.kind === 'room') {
+      const id = relId(item.roomType)
+      if (!id) throw new APIError(`Dòng ${n + 1}: thiếu loại phòng`, 400, undefined, true)
+      const room = await req.payload.findByID({ collection: 'room-types', id, depth: 0, overrideAccess: true, req })
+      if (String(relId(room.provider)) !== String(provider))
+        throw new APIError(`Dòng ${n + 1}: loại phòng không thuộc đối tác đã chọn`, 400, undefined, true)
+      if (item.sku !== roomSku(room.id)) throw new APIError(`Dòng ${n + 1}: sku phải là ${roomSku(room.id)}`, 400, undefined, true)
+    } else if (item.kind === 'bus') {
+      const id = relId(item.busRoute)
+      if (!id) throw new APIError(`Dòng ${n + 1}: thiếu tuyến xe`, 400, undefined, true)
+      const route = await req.payload.findByID({ collection: 'bus-routes', id, depth: 0, overrideAccess: true, req })
+      if (String(relId(route.operator)) !== String(provider))
+        throw new APIError(`Dòng ${n + 1}: tuyến xe không thuộc nhà xe đã chọn`, 400, undefined, true)
+      const kinds = (route.cabins ?? []).map((c) => c.kind)
+      const allowed = kinds.flatMap((k) =>
+        item.fareType === 'round_trip' ? [busSku(route.id, k, 'outbound')] : [busSku(route.id, k, 'outbound'), busSku(route.id, k, 'return')],
+      )
+      if (!item.sku || !allowed.includes(item.sku))
+        throw new APIError(`Dòng ${n + 1}: sku không khớp tuyến xe (khứ hồi dùng sku chiều đi)`, 400, undefined, true)
+      if (item.cabinKind && item.sku.split(':')[2] !== item.cabinKind)
+        throw new APIError(`Dòng ${n + 1}: loại cabin không khớp sku`, 400, undefined, true)
+    }
+  }
+  return data
+}
+
+/**
+ * Keep inventory in step with the booking status (issue #8):
+ * cancelled/expired gives units back, deposited/completed turns held units into sold ones.
+ * `inventoryState` is owned by this hook; values sent by clients are ignored.
+ * Runs inside the operation's transaction, so the counters and the booking change together.
+ */
+const syncInventory: CollectionBeforeChangeHook = async ({ data, originalDoc, operation, req }) => {
+  if (operation === 'create') {
+    data.inventoryState = req.context?.bookingHold === true ? 'held' : 'none'
+    return data
+  }
+  const before = (originalDoc?.inventoryState ?? 'none') as InventoryState
+  const status = (data.status ?? originalDoc?.status) as string
+  const oldHolds = holdsOf(originalDoc?.items)
+  const newHolds = holdsOf(data.items ?? originalDoc?.items)
+  let next: InventoryState = before
+  if ((before === 'held' || before === 'sold') && !sameHolds(oldHolds, newHolds))
+    throw new APIError('Đơn đang giữ chỗ: không sửa ngày, số lượng hay sản phẩm. Hãy huỷ đơn và tạo đơn mới.', 400, undefined, true)
+  if (before === 'released' && !RELEASE_STATUSES.has(status))
+    throw new APIError('Đơn đã nhả chỗ, không mở lại được. Hãy tạo đơn mới.', 400, undefined, true)
+  const tx = txFor(req.payload, req)
+  if (RELEASE_STATUSES.has(status) && (before === 'held' || before === 'sold')) {
+    await (before === 'held' ? releaseHolds : releaseSold)(tx, oldHolds)
+    next = 'released'
+  } else if (SOLD_STATUSES.has(status) && before === 'held') {
+    await holdsToSold(tx, oldHolds)
+    next = 'sold'
+  }
+  data.inventoryState = next
+  return data
+}
+
 export const Bookings: CollectionConfig = {
   slug: 'bookings',
   labels: { singular: 'Đơn đặt', plural: 'Đơn đặt' },
@@ -35,9 +134,13 @@ export const Bookings: CollectionConfig = {
     listSearchableFields: ['code', 'phone', 'customerName'],
   },
   // Public creation goes through the custom booking API (Day 4), not the REST endpoint.
-  access: { read: isStaff, create: isStaff, update: isStaff, delete: isStaff },
+  // Delete is admin-only: cancel instead (status `cancelled` releases the units). Deleting a booking
+  // that has deposits fails on the foreign key by design.
+  access: { read: isStaff, create: isStaff, update: isStaff, delete: isAdmin },
   hooks: {
     beforeChange: [
+      checkItems,
+      syncInventory,
       async ({ data, operation, req }) => {
         if (operation === 'create' && !data.code) {
           // 32^6 ≈ 1e9 codes; retry on the rare collision instead of failing on the unique index.
@@ -72,11 +175,23 @@ export const Bookings: CollectionConfig = {
     },
     { name: 'holdExpiresAt', type: 'date', admin: { position: 'sidebar', date: { pickerAppearance: 'dayAndTime' } } },
     {
+      name: 'inventoryState',
+      type: 'select',
+      defaultValue: 'none',
+      options: [...INVENTORY_STATES],
+      admin: {
+        position: 'sidebar',
+        readOnly: true,
+        description: 'Hệ thống tự cập nhật theo trạng thái đơn. Huỷ / hết hạn nhả chỗ; đã cọc chuyển giữ thành bán.',
+      },
+    },
+    {
       type: 'row',
       fields: [
         { name: 'customerName', type: 'text', required: true },
         { name: 'phone', type: 'text', required: true, index: true },
         { name: 'email', type: 'email' },
+        { name: 'zalo', type: 'text' },
       ],
     },
     {
@@ -186,6 +301,15 @@ export const Bookings: CollectionConfig = {
       ],
     },
     { name: 'customerNote', type: 'textarea' },
+    {
+      name: 'consentAt',
+      type: 'date',
+      admin: {
+        readOnly: true,
+        date: { pickerAppearance: 'dayAndTime' },
+        description: 'Lúc khách đồng ý cho xử lý dữ liệu cá nhân (Nghị định 13/2023)',
+      },
+    },
     {
       name: 'staffLog',
       type: 'array',

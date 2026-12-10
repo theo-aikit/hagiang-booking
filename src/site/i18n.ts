@@ -9,7 +9,10 @@ export const href = (locale: Locale, path = '/'): string => {
 }
 
 /** Sections whose first path segment differs by language (vi → en). Homestay pages share theirs. */
-const SEGMENTS: Record<string, string> = { 'xe-khach': 'bus' }
+const SEGMENTS: Record<string, string> = { 'xe-khach': 'bus', 'gio-hang': 'cart', 'tra-cuu': 'lookup' }
+
+export const cartPath = (locale: Locale): string => href(locale, locale === 'vi' ? '/gio-hang' : '/cart')
+export const lookupPath = (locale: Locale): string => href(locale, locale === 'vi' ? '/tra-cuu' : '/lookup')
 
 export const busPath = (locale: Locale, id?: number | string): string =>
   href(locale, `/${locale === 'vi' ? 'xe-khach' : 'bus'}${id !== undefined ? `/${id}` : ''}`)
@@ -81,7 +84,7 @@ const dict = {
     notAvailable: 'Không đủ phòng trong các đêm này',
     available: (n: number) => (n >= 5 ? 'Còn chỗ cho cả chuyến' : `Còn ${n} chỗ cho cả chuyến`),
     stayError: 'Chọn ngày trả phòng sau ngày nhận phòng, trong 180 ngày tới.',
-    bookingSoon: 'Gửi yêu cầu đặt phòng sẽ mở trong bản cập nhật tới. Bạn không phải trả tiền cho đến khi chủ nhà xác nhận còn phòng.',
+    bookingSoon: 'Gửi yêu cầu miễn phí. Bạn chỉ cọc sau khi nhân viên xác nhận còn phòng.',
     deposit: (p: number) => `Cọc ${p}% chuyển thẳng cho chủ nhà sau khi được xác nhận.`,
     amenities: 'Tiện nghi',
     amenity: {
@@ -135,7 +138,7 @@ const dict = {
       calendarSubject: (kind: string, dir: string) => `${kind}, ${dir}`,
       priceNote: 'Giá một chiều cho một cabin. Giá khứ hồi xem ở phần tính giá.',
       quoteTitle: 'Tính giá chuyến xe',
-      bookingSoon: 'Gửi yêu cầu đặt vé sẽ mở trong bản cập nhật tới. Bạn không phải trả tiền cho đến khi nhà xe xác nhận.',
+      bookingSoon: 'Gửi yêu cầu miễn phí. Bạn chỉ cọc sau khi nhân viên xác nhận còn chỗ.',
       back: 'Tất cả chuyến xe',
       legRound: (a: string, b: string) => `Đi ${a}, về ${b}`,
       returnAt: (t: string) => `Chiều về ${t}`,
@@ -177,7 +180,7 @@ const dict = {
     notAvailable: 'Not enough rooms on these nights',
     available: (n: number) => (n >= 5 ? 'Available for the whole stay' : `${n} left for the whole stay`),
     stayError: 'Pick a check-out date after check-in, within the next 180 days.',
-    bookingSoon: 'Booking requests open in the next update. You pay nothing until the host confirms your room.',
+    bookingSoon: 'Sending a request is free. You only pay a deposit after we confirm the room.',
     deposit: (p: number) => `A ${p}% deposit goes straight to the host after they confirm.`,
     amenities: 'Amenities',
     amenity: {
@@ -231,7 +234,7 @@ const dict = {
       calendarSubject: (kind: string, dir: string) => `${kind}, ${dir}`,
       priceNote: 'One-way price for one cabin. See round-trip prices in the price form.',
       quoteTitle: 'Price your bus trip',
-      bookingSoon: 'Booking requests open in the next update. You pay nothing until the operator confirms.',
+      bookingSoon: 'Sending a request is free. You only pay a deposit after we confirm your seats.',
       back: 'All buses',
       legRound: (a: string, b: string) => `Out ${a}, back ${b}`,
       returnAt: (t: string) => `Return ${t}`,
