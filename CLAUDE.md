@@ -26,7 +26,7 @@ Read README.md, docs/architecture.md and docs/security.md first. Record big deci
 
 ## MVP plan (week 1)
 - [x] Day 1: Payload + Next.js + Postgres, full schema, initial migration, seed, R2 storage plugin
-- [ ] Day 2: homestay list + detail pages, per-day price calendar (weekday/weekend/holiday, inventory priceOverride), vi/en routes (`/` and `/en`)
+- [x] Day 2: homestay list + detail pages, per-day price calendar (weekday/weekend/holiday, inventory priceOverride), vi/en routes (`/` and `/en`)
 - [ ] Day 3: bus pages: operator comparison, pickup points, one-way/round trip, seats left per trip
 - [ ] Day 4: cart with multiple lines (several homestays along the loop + bus tickets), `POST /api/book` with transactional hold, booking code, lookup by code + phone, VietQR per partner
 - [ ] Day 5: staff workflow in admin (status changes, staff log), Telegram notification, confirmation email, cron to expire unpaid holds and release inventory and to extend the inventory window, monthly commission statements

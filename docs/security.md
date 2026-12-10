@@ -39,6 +39,10 @@ PR chạm vào một trong các phần sau cần thêm **một lượt review b�
 - Xác thực 2 lớp cho GitHub, Vercel, Neon, Cloudflare.
 - Mỗi nhân viên một tài khoản admin riêng, mật khẩu mạnh; khoá tài khoản khi nghỉ việc.
 
+## Route công khai đã có
+
+- `GET /api/availability/rooms`: chỉ trả giá và số chỗ còn đặt được; kiểm tra `ids` (1–20 số), `from`/`to` (ngày hợp lệ, từ hôm nay, tối đa 62 đêm, trong cửa sổ 180 ngày); loại phòng đọc bằng quyền khách nên phòng hoặc đối tác đã tắt bị bỏ qua. Test trong `tests/int/access.int.spec.ts`. Chưa có rate limit riêng (nằm trong rate limit `/api/*` trước khi ra mắt).
+
 ## Việc theo tính năng (chưa làm)
 
 | Khi | Việc |
@@ -48,5 +52,4 @@ PR chạm vào một trong các phần sau cần thêm **một lượt review b�
 | Ngày 4, VietQR | Chỉ trả thông tin ngân hàng của đối tác trong đơn, sau khi đơn ở trạng thái `deposit_pending` |
 | Ngày 5, cron | Endpoint cron kiểm tra `Authorization: Bearer $CRON_SECRET` |
 | Ngày 5, Telegram/email | Không đưa dữ liệu thừa của khách vào thông báo; token bot chỉ để trong biến môi trường |
-| Ngày 2, chỗ trống | Route chỉ trả số chỗ còn đặt được, không trả `held`/`sold`; giới hạn khoảng ngày mỗi lần hỏi |
 | Ra mắt | Rate limit `/api/users/login` và toàn bộ `/api/*` ở edge; giới hạn `limit` của REST API; security headers và CSP trong `next.config.ts` (đã tắt `X-Powered-By`; GraphQL playground đã tắt sẵn ở production); chính sách quyền riêng tư theo Nghị định 13/2023/NĐ-CP; xoá hoặc ẩn danh dữ liệu khách sau thời hạn lưu |

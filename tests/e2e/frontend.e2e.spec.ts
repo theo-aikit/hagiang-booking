@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test'
 
 test.describe('Frontend', () => {
-  test('can go on homepage', async ({ page }) => {
+  test('lists homestays in Vietnamese at / and English at /en', async ({ page }) => {
     await page.goto('http://localhost:3000')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'vi')
+    await expect(page.locator('h1').first()).toContainText('homestay')
 
-    await expect(page).toHaveTitle(/Payload Blank Template/)
-
-    const heading = page.locator('h1').first()
-
-    await expect(heading).toHaveText('Welcome to your new project.')
+    await page.goto('http://localhost:3000/en')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(page.locator('h1').first()).toContainText('homestays')
   })
 })
