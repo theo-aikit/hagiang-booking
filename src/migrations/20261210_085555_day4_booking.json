@@ -452,6 +452,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "consent_version": {
+          "name": "consent_version",
+          "type": "varchar",
+          "primaryKey": false,
+          "notNull": false
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp(3) with time zone",
@@ -5964,6 +5970,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "fb37a52f-c909-4c7b-aa89-d41168518b60",
+  "id": "a5920c68-8837-4727-b620-14b69052a562",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

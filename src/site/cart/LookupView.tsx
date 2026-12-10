@@ -98,17 +98,26 @@ function BookingCard({ booking: b, locale }: { booking: PublicBooking; locale: L
           <p>{c.payIntro}</p>
           <div className="grid gap-4 sm:grid-cols-2">
             {b.deposits.map((d) => (
-              <Card key={d.provider + d.accountNumber} className="gap-3 px-4 py-4">
+              <Card key={d.provider} className="gap-3 px-4 py-4">
                 <h4 className="font-bold">{d.provider}</h4>
-                {/* eslint-disable-next-line @next/next/no-img-element -- inline SVG data URL, nothing to optimise */}
-                <img src={d.qr} alt={c.qrAlt(d.provider)} width={220} height={220} className="mx-auto size-[220px] rounded-md bg-white" />
-                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-                  <dt className="text-muted-foreground">{c.bank}</dt><dd>{d.bankName}</dd>
-                  <dt className="text-muted-foreground">{c.account}</dt><dd className="font-mono">{d.accountNumber}</dd>
-                  <dt className="text-muted-foreground">{c.accountName}</dt><dd>{d.accountName}</dd>
-                  <dt className="text-muted-foreground">{c.amount}</dt><dd className="font-bold">{formatVND(d.amount, locale)}</dd>
-                  <dt className="text-muted-foreground">{c.transferNote}</dt><dd className="font-mono">{d.note}</dd>
-                </dl>
+                {d.pending ? (
+                  <>
+                    <p className="text-sm">{c.bankPending}</p>
+                    <p className="text-sm">{c.amount}: <strong>{formatVND(d.amount, locale)}</strong></p>
+                  </>
+                ) : (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- inline SVG data URL, nothing to optimise */}
+                    <img src={d.qr} alt={c.qrAlt(d.provider)} width={220} height={220} className="mx-auto size-[220px] rounded-md bg-white" />
+                    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+                      <dt className="text-muted-foreground">{c.bank}</dt><dd>{d.bankName}</dd>
+                      <dt className="text-muted-foreground">{c.account}</dt><dd className="font-mono">{d.accountNumber}</dd>
+                      <dt className="text-muted-foreground">{c.accountName}</dt><dd>{d.accountName}</dd>
+                      <dt className="text-muted-foreground">{c.amount}</dt><dd className="font-bold">{formatVND(d.amount, locale)}</dd>
+                      <dt className="text-muted-foreground">{c.transferNote}</dt><dd className="font-mono">{d.note}</dd>
+                    </dl>
+                  </>
+                )}
               </Card>
             ))}
           </div>

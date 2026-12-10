@@ -26,8 +26,10 @@ export type DepositInstruction = {
   accountName: string
   amount: number
   note: string
-  /** SVG data URL of the VietQR code. */
+  /** SVG data URL of the VietQR code; empty when the partner's bank details are incomplete. */
   qr: string
+  /** True when bank details are missing: staff send them instead. */
+  pending?: boolean
 }
 
 /** What a guest sees for their own booking. No contact data, staff notes or commission. */
@@ -114,7 +116,9 @@ const depositInstructions = async (payload: Payload, b: Booking): Promise<Deposi
         await QRCode.toString(vietQrPayload({ bin, account, amount, note }), { type: 'svg', errorCorrectionLevel: 'M', margin: 2 }),
       ).toString('base64')}`
     } catch {
-      // Missing or malformed bank details: staff must fix the partner; the guest sees no QR.
+      // Missing or malformed bank details: tell the guest staff will send them, and flag it for staff.
+      payload.logger.warn(`Provider ${p.id} has incomplete bank details; booking ${b.id} cannot show its VietQR`)
+      out.push({ provider: p.name, bankName: '', accountNumber: '', accountName: '', amount, note, qr: '', pending: true })
       continue
     }
     out.push({

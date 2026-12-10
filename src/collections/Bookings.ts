@@ -1,7 +1,8 @@
 import { randomInt } from 'node:crypto'
-import { APIError, type CollectionBeforeChangeHook, type CollectionConfig } from 'payload'
+import { APIError, type CollectionBeforeChangeHook, type CollectionBeforeDeleteHook, type CollectionConfig } from 'payload'
 import { isAdmin, isStaff } from '../lib/access'
-import { holdsToSold, lineHolds, mergeHolds, releaseHolds, releaseSold, txFor, type Hold, type HoldLine } from '../lib/holds'
+import { sql } from '@payloadcms/db-postgres'
+import { holdsToSold, inTransaction, lineHolds, mergeHolds, releaseHolds, releaseSold, txFor, type Hold, type HoldLine } from '../lib/holds'
 import { busSku, roomSku } from '../lib/sku'
 import { isValidDay, validateDay } from '../lib/validate'
 
@@ -63,7 +64,15 @@ const holdsOf = (items: ItemData[] | null | undefined): Hold[] =>
 const sameHolds = (a: Hold[], b: Hold[]) => JSON.stringify(a) === JSON.stringify(b)
 
 /** Each line's provider and sku must belong to its room type or bus route (issue #7). */
-const checkItems: CollectionBeforeChangeHook = async ({ data, req }) => {
+const lineKey = (items: ItemData[] | null | undefined) =>
+  JSON.stringify(
+    (items ?? []).map((i) => [i.kind, relId(i.provider), relId(i.roomType), relId(i.busRoute), i.sku, i.cabinKind, i.fareType, i.startDay, i.endDay, i.quantity]),
+  )
+
+const checkItems: CollectionBeforeChangeHook = async ({ data, originalDoc, operation, req }) => {
+  // Only when lines are new or changed, so a status-only save (e.g. cancelling a booking whose
+  // room type was since removed) never gets stuck on validation.
+  if (operation === 'update' && (!data.items || lineKey(data.items) === lineKey(originalDoc?.items))) return data
   for (const [n, item] of ((data.items ?? []) as ItemData[]).entries()) {
     const provider = relId(item.provider)
     if (item.kind === 'room') {
@@ -103,7 +112,12 @@ const syncInventory: CollectionBeforeChangeHook = async ({ data, originalDoc, op
     data.inventoryState = req.context?.bookingHold === true ? 'held' : 'none'
     return data
   }
-  const before = (originalDoc?.inventoryState ?? 'none') as InventoryState
+  if (!(await inTransaction(req.payload, req))) throw new Error('Booking updates must run in a transaction')
+  const tx = await txFor(req.payload, req)
+  // Lock the booking row and read the state under the lock, so two concurrent status changes
+  // (staff + expiry cron) cannot both release or sell the same units.
+  const locked = await tx.execute(sql`SELECT "inventory_state" FROM "bookings" WHERE "id" = ${originalDoc?.id} FOR UPDATE`)
+  const before = ((locked.rows[0] as { inventory_state?: string } | undefined)?.inventory_state ?? 'none') as InventoryState
   const status = (data.status ?? originalDoc?.status) as string
   const oldHolds = holdsOf(originalDoc?.items)
   const newHolds = holdsOf(data.items ?? originalDoc?.items)
@@ -112,7 +126,6 @@ const syncInventory: CollectionBeforeChangeHook = async ({ data, originalDoc, op
     throw new APIError('Đơn đang giữ chỗ: không sửa ngày, số lượng hay sản phẩm. Hãy huỷ đơn và tạo đơn mới.', 400, undefined, true)
   if (before === 'released' && !RELEASE_STATUSES.has(status))
     throw new APIError('Đơn đã nhả chỗ, không mở lại được. Hãy tạo đơn mới.', 400, undefined, true)
-  const tx = txFor(req.payload, req)
   if (RELEASE_STATUSES.has(status) && (before === 'held' || before === 'sold')) {
     await (before === 'held' ? releaseHolds : releaseSold)(tx, oldHolds)
     next = 'released'
@@ -122,6 +135,28 @@ const syncInventory: CollectionBeforeChangeHook = async ({ data, originalDoc, op
   }
   data.inventoryState = next
   return data
+}
+
+const assignCode: CollectionBeforeChangeHook = async ({ data, operation, req }) => {
+  if (operation === 'create' && !data.code) {
+    // 32^6 ≈ 1e9 codes; retry on the rare collision instead of failing on the unique index.
+    for (let i = 0; i < 5; i++) {
+      const code = `${bookingPrefix(data.items)}-${randomCode()}`
+      const { totalDocs } = await req.payload.count({ collection: 'bookings', where: { code: { equals: code } }, overrideAccess: true, req })
+      if (!totalDocs) {
+        data.code = code
+        break
+      }
+    }
+  }
+  return data
+}
+
+/** Deleting a booking that still holds or sold units would leak them: cancel it first. */
+const refuseDeleteWithUnits: CollectionBeforeDeleteHook = async ({ id, req }) => {
+  const b = await req.payload.findByID({ collection: 'bookings', id, depth: 0, overrideAccess: true, req, select: { inventoryState: true } })
+  if (b.inventoryState === 'held' || b.inventoryState === 'sold')
+    throw new APIError('Đơn còn giữ hoặc đã bán chỗ. Chuyển sang "Đã hủy" trước khi xoá.', 400, undefined, true)
 }
 
 export const Bookings: CollectionConfig = {
@@ -138,29 +173,8 @@ export const Bookings: CollectionConfig = {
   // that has deposits fails on the foreign key by design.
   access: { read: isStaff, create: isStaff, update: isStaff, delete: isAdmin },
   hooks: {
-    beforeChange: [
-      checkItems,
-      syncInventory,
-      async ({ data, operation, req }) => {
-        if (operation === 'create' && !data.code) {
-          // 32^6 ≈ 1e9 codes; retry on the rare collision instead of failing on the unique index.
-          for (let i = 0; i < 5; i++) {
-            const code = `${bookingPrefix(data.items)}-${randomCode()}`
-            const { totalDocs } = await req.payload.count({
-              collection: 'bookings',
-              where: { code: { equals: code } },
-              overrideAccess: true,
-              req,
-            })
-            if (!totalDocs) {
-              data.code = code
-              break
-            }
-          }
-        }
-        return data
-      },
-    ],
+    beforeChange: [checkItems, syncInventory, assignCode],
+    beforeDelete: [refuseDeleteWithUnits],
   },
   fields: [
     { name: 'code', type: 'text', unique: true, index: true, admin: { readOnly: true, position: 'sidebar' } },
@@ -310,6 +324,7 @@ export const Bookings: CollectionConfig = {
         description: 'Lúc khách đồng ý cho xử lý dữ liệu cá nhân (Nghị định 13/2023)',
       },
     },
+    { name: 'consentVersion', type: 'text', admin: { readOnly: true, description: 'Phiên bản lời đồng ý khách đã thấy' } },
     {
       name: 'staffLog',
       type: 'array',

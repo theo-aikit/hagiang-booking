@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createBooking, lineDeposit, parseBookingRequest, type BookingInput } from '@/lib/booking'
 import { addDays, todayVN } from '@/lib/days'
 import { normalizePhone } from '@/lib/phone'
-import { hit } from '@/lib/rateLimit'
+import { clientIp, hit } from '@/lib/rateLimit'
 import { crc16, transferNote, vietQrPayload } from '@/lib/vietqr'
 
 const TAG = `book-${Date.now()}`
@@ -21,10 +21,11 @@ const skus: string[] = []
 const today = todayVN()
 const day = (n: number) => addDays(today, n)
 
-const guest = (lines: BookingInput['lines']): BookingInput => ({
+let phoneSeq = 0
+const guest = (lines: BookingInput['lines'], phone = `09${String(Date.now() % 1e6).padStart(6, '0')}${String(phoneSeq++ % 100).padStart(2, '0')}`): BookingInput => ({
   locale: 'vi',
   name: 'Khách thử',
-  phone: '0912345678',
+  phone,
   adults: 2,
   children: 0,
   lines,
@@ -60,6 +61,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!payload) return
+  // Bookings that still hold units refuse delete: cancel first (releases them), then delete.
+  await payload.update({ collection: 'bookings', where: { customerName: { equals: 'Khách thử' } }, data: { status: 'cancelled' } })
   await payload.delete({ collection: 'bookings', where: { customerName: { equals: 'Khách thử' } } })
   await payload.delete({ collection: 'bus-routes', where: { name: { like: TAG } } })
   await payload.delete({ collection: 'room-types', where: { name: { like: TAG } } })
@@ -206,6 +209,43 @@ describe('status changes move inventory', () => {
   })
 })
 
+describe('abuse limits and races', () => {
+  it('caps units per request after merging repeated lines', async () => {
+    const line = { kind: 'bus' as const, routeId, cabinKind: 'double', trip: 'one_way' as const, direction: 'outbound' as const, day: day(90), persons: 12 }
+    expect(await createBooking(payload, guest([line, line]))).toMatchObject({ ok: false, error: 'too_many_units' })
+  })
+
+  it('limits open requests per phone', async () => {
+    const phone = '0988777666'
+    for (let i = 0; i < 3; i++)
+      expect((await createBooking(payload, guest([{ kind: 'bus', routeId, cabinKind: 'double', trip: 'one_way', direction: 'outbound', day: day(100 + i), persons: 1 }], phone))).ok).toBe(true)
+    expect(await createBooking(payload, guest([{ kind: 'bus', routeId, cabinKind: 'double', trip: 'one_way', direction: 'outbound', day: day(110), persons: 1 }], phone))).toMatchObject({
+      ok: false,
+      error: 'too_many_open',
+    })
+  })
+
+  it('two concurrent cancels release the units once', async () => {
+    const r = await createBooking(payload, guest([{ kind: 'bus', routeId, cabinKind: 'double', trip: 'one_way', direction: 'outbound', day: day(120), persons: 2 }]))
+    const other = await createBooking(payload, guest([{ kind: 'bus', routeId, cabinKind: 'double', trip: 'one_way', direction: 'outbound', day: day(120), persons: 2 }]))
+    if (!r.ok || !other.ok) throw new Error('setup failed')
+    const b = await byCode(r.code)
+    await Promise.allSettled([
+      payload.update({ collection: 'bookings', id: b.id, data: { status: 'cancelled' } }),
+      payload.update({ collection: 'bookings', id: b.id, data: { status: 'expired' } }),
+    ])
+    // The other booking's unit stays held.
+    expect((await inv(`bus:${routeId}:double:outbound`, day(120))).held).toBe(1)
+  })
+
+  it('refuses to delete a booking that still holds units', async () => {
+    const r = await createBooking(payload, guest([{ kind: 'room', roomTypeId: roomId, checkIn: day(130), checkOut: day(131), quantity: 1 }]))
+    if (!r.ok) throw new Error('setup failed')
+    const b = await byCode(r.code)
+    await expect(payload.delete({ collection: 'bookings', id: b.id })).rejects.toThrow(/Đã hủy/)
+  })
+})
+
 describe('helpers', () => {
   it('rounds deposits to 1,000 VND', () => {
     expect(lineDeposit(1234567, 50)).toBe(617000)
@@ -220,6 +260,12 @@ describe('helpers', () => {
     expect(p).toContain('0810HGHTABC234')
     expect(p.slice(-4)).toBe(crc16(p.slice(0, -4)))
     expect(transferNote('Đặt-phòng #1')).toBe('Datphong 1')
+  })
+  it('keys rate limits on the Vercel client IP and on the /64 for IPv6', () => {
+    expect(clientIp(new Headers({ 'x-vercel-forwarded-for': '1.2.3.4', 'x-forwarded-for': '9.9.9.9' }))).toBe('1.2.3.4')
+    expect(clientIp(new Headers({ 'x-real-ip': '2001:db8:1:2:aaaa::1' }))).toBe('2001:db8:1:2::/64')
+    expect(clientIp(new Headers({ 'cf-connecting-ip': '5.5.5.5', 'x-real-ip': '1.1.1.1' }))).toBe('1.1.1.1')
+    expect(clientIp(new Headers())).toBe('unknown')
   })
   it('rate limits per key within a window', async () => {
     const limit = { name: `${TAG}-test`, max: 2, windowSeconds: 60 }

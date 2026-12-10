@@ -201,6 +201,10 @@ export interface Booking {
    * Lúc khách đồng ý cho xử lý dữ liệu cá nhân (Nghị định 13/2023)
    */
   consentAt?: string | null;
+  /**
+   * Phiên bản lời đồng ý khách đã thấy
+   */
+  consentVersion?: string | null;
   staffLog?:
     | {
         at?: string | null;
@@ -809,6 +813,7 @@ export interface BookingsSelect<T extends boolean = true> {
   depositTotal?: T;
   customerNote?: T;
   consentAt?: T;
+  consentVersion?: T;
   staffLog?:
     | T
     | {

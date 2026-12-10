@@ -1,6 +1,5 @@
 'use client'
 import Link from 'next/link'
-import Script from 'next/script'
 import { useState } from 'react'
 import { bt } from '../bookingText'
 import { busPath, dayLabel, formatVND, href, kindLabel, lookupPath, type Locale } from '../i18n'
@@ -9,6 +8,7 @@ import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { cn } from '../utils'
+import { Turnstile } from './Turnstile'
 import { cabinsFor, cart, lineDepositGuide, lineTotal, useCart, type CartLine } from './store'
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
@@ -80,7 +80,7 @@ export function CartView({ locale }: { locale: Locale }) {
         window.scrollTo({ top: 0 })
       } else {
         setFail({ error: data.error ?? 'server_error', line: typeof data.line === 'number' ? data.line : undefined })
-        ;(window as { turnstile?: { reset: () => void } }).turnstile?.reset()
+        window.turnstile?.reset()
       }
     } catch {
       setFail({ error: 'network' })
@@ -135,14 +135,9 @@ export function CartView({ locale }: { locale: Locale }) {
             <input type="checkbox" name="consent" required className="mt-1 size-4 shrink-0 accent-primary" />
             <span>{c.consent}</span>
           </label>
-          {TURNSTILE_SITE_KEY && (
-            <>
-              <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer />
-              <div className="cf-turnstile" data-sitekey={TURNSTILE_SITE_KEY} data-language={locale} />
-            </>
-          )}
+          {TURNSTILE_SITE_KEY && <Turnstile siteKey={TURNSTILE_SITE_KEY} locale={locale} action="book" />}
           {formError && <p role="alert" className="font-bold text-highlight">{formError}</p>}
-          {fail?.line !== undefined && <p role="alert" className="font-bold text-highlight">{c.errors[fail.error] ?? c.errors.invalid_line}</p>}
+          {fail?.line !== undefined && <p className="font-bold text-highlight">{c.lineErrorSummary}</p>}
           <Button type="submit" disabled={busy} size="lg">{busy ? c.sending : c.submit}</Button>
           <p className="text-sm text-muted-foreground">{c.noPayNow}</p>
         </form>

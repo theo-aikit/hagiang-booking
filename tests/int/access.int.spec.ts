@@ -386,6 +386,7 @@ describe('guest booking routes keep other data private', () => {
     otherCode = (await b.json()).code
   }, 120_000)
   afterAll(async () => {
+    await payload.update({ collection: 'bookings', where: { customerName: { equals: 'Khách riêng tư' } }, data: { status: 'cancelled' } })
     await payload.delete({ collection: 'bookings', where: { customerName: { equals: 'Khách riêng tư' } } })
   }, 120_000)
 
@@ -394,6 +395,9 @@ describe('guest booking routes keep other data private', () => {
     const res = await POST(await post('/api/book', bookBody('0966000222', 7)))
     const body = await res.json()
     expect(Object.keys(body).sort()).toEqual(['code', 'depositTotal', 'ok', 'total'])
+    const stored = (await payload.find({ collection: 'bookings', where: { code: { equals: body.code } }, limit: 1 })).docs[0]
+    expect(stored.consentAt).toBeTruthy()
+    expect(stored.consentVersion).toBeTruthy()
   })
 
   it('the booking route refuses non-JSON and cross-site posts, and prices sent by the client', async () => {
@@ -452,7 +456,10 @@ describe('guest booking routes keep other data private', () => {
   it('rate limits lookups per code', async () => {
     const { POST } = await import('@/app/(public-api)/api/booking/lookup/route')
     let last = 0
-    for (let i = 0; i < 12; i++) last = (await POST(await post('/api/booking/lookup', { code: otherCode, phone: `09000000${10 + i}` }))).status
+    const ip = { 'x-real-ip': '10.9.9.9' }
+    for (let i = 0; i < 12; i++) last = (await POST(await post('/api/booking/lookup', { code: otherCode, phone: `09000000${10 + i}` }, ip))).status
     expect(last).toBe(429)
+    // The owner, on another connection, can still look the booking up.
+    expect((await POST(await post('/api/booking/lookup', { code: otherCode, phone: '0977000111' }, { 'x-real-ip': '10.9.9.10' }))).status).toBe(200)
   })
 })

@@ -25,7 +25,16 @@ export const BOOKING_LIMITS = {
   email: 254,
   zalo: 40,
   pickup: 200,
+  /** Units of one sku on one day in one request (after merging lines). */
+  unitsPerSkuDay: 10,
+  /** Unit-days (room-nights plus cabin-legs) in one request. */
+  unitDays: 60,
+  /** Unconfirmed requests per phone number at a time. */
+  openPerPhone: 3,
 } as const
+
+/** Shown and stored with each request, so we know which wording the guest agreed to. */
+export const CONSENT_VERSION = 'nd13-2026-12-10'
 
 /** Unpaid requests hold their units this long; the Day 5 cron expires them. */
 export const HOLD_HOURS = 24
@@ -151,6 +160,7 @@ type PricedLine = {
 export type BookingResult =
   | { ok: true; code: string; total: number; depositTotal: number }
   | { ok: false; error: 'unavailable' | 'not_found' | 'no_service'; line: number }
+  | { ok: false; error: 'too_many_units' | 'too_many_open'; line?: undefined }
 
 type ProviderTerms = Pick<Provider, 'id' | 'name' | 'depositPercent' | 'commissionPercent' | 'active'>
 
@@ -267,6 +277,14 @@ const priceLines = async (payload: Payload, input: BookingInput): Promise<{ ok: 
  * booking in one transaction. If any unit is gone the whole request is rolled back.
  */
 export const createBooking = async (payload: Payload, input: BookingInput, now = new Date()): Promise<BookingResult> => {
+  // Several open requests from one phone usually means someone is tying up stock.
+  const open = await payload.count({
+    collection: 'bookings',
+    where: { and: [{ phone: { equals: input.phone } }, { status: { in: ['requested', 'confirmed_by_staff', 'deposit_pending'] } }] },
+    overrideAccess: true,
+  })
+  if (open.totalDocs >= BOOKING_LIMITS.openPerPhone) return { ok: false, error: 'too_many_open' }
+
   const priced = await priceLines(payload, input)
   if (!priced.ok) return priced
   const lines = priced.lines
@@ -276,12 +294,16 @@ export const createBooking = async (payload: Payload, input: BookingInput, now =
   const lineOf = (h: { sku: string; day: string }) =>
     Math.max(0, lines.findIndex((l) => lineHolds({ ...l, fareType: l.fareType ?? null }).some((x) => x.sku === h.sku && x.day === h.day)))
 
+  // Caps apply after merging, so repeating a line cannot multiply a hold.
+  if (holds.some((h) => h.qty > BOOKING_LIMITS.unitsPerSkuDay) || holds.reduce((n, h) => n + h.qty, 0) > BOOKING_LIMITS.unitDays)
+    return { ok: false, error: 'too_many_units' }
+
   const req = await createLocalReq({ context: { bookingHold: true } }, payload)
   const transactionID = await payload.db.beginTransaction()
   if (!transactionID) throw new Error('Database transactions are required for bookings')
   req.transactionID = transactionID
   try {
-    const failed = await takeHolds(txFor(payload, req), holds)
+    const failed = await takeHolds(await txFor(payload, req), holds)
     if (failed >= 0) {
       await payload.db.rollbackTransaction(transactionID)
       return { ok: false, error: 'unavailable', line: lineOf(holds[failed]) }
@@ -305,6 +327,7 @@ export const createBooking = async (payload: Payload, input: BookingInput, now =
         locale: input.locale,
         customerNote: input.note,
         consentAt: now.toISOString(),
+        consentVersion: CONSENT_VERSION,
         items: lines,
         total,
         depositTotal,

@@ -36,11 +36,32 @@ const listeners = new Set<() => void>()
 let cache: CartLine[] | null = null
 const EMPTY: CartLine[] = []
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const todayVN = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
+
+/** Drop lines saved by an older version, edited by hand, or for dates that have passed. */
+export const validLine = (l: unknown, today = todayVN()): l is CartLine => {
+  if (!l || typeof l !== 'object') return false
+  const x = l as Record<string, unknown>
+  if (typeof x.id !== 'string' || typeof x.title !== 'string' || typeof x.href !== 'string' || !x.href.startsWith('/')) return false
+  if (!isNum(x.providerId) || typeof x.providerName !== 'string') return false
+  if (x.kind === 'room')
+    return isNum(x.roomTypeId) && isNum(x.quantity) && isNum(x.unitTotal) && typeof x.checkIn === 'string' && DAY.test(x.checkIn) && x.checkIn >= today && typeof x.checkOut === 'string' && DAY.test(x.checkOut)
+  if (x.kind === 'bus')
+    return (
+      isNum(x.routeId) && typeof x.cabinKind === 'string' && isNum(x.persons) && isNum(x.personsPerCabin) && isNum(x.farePerCabin) &&
+      Array.isArray(x.pickupPoints) && x.pickupPoints.every((p) => typeof p === 'string') &&
+      typeof x.day === 'string' && DAY.test(x.day) && x.day >= today
+    )
+  return false
+}
+
 const read = (): CartLine[] => {
   if (cache) return cache
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    cache = Array.isArray(v) ? (v as CartLine[]) : []
+    cache = Array.isArray(v) ? v.filter((l) => validLine(l)) : []
   } catch {
     cache = []
   }

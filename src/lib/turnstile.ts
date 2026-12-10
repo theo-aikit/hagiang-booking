@@ -5,7 +5,9 @@
  */
 export const turnstileEnabled = () => Boolean(process.env.TURNSTILE_SECRET_KEY)
 
-export const verifyTurnstile = async (token: unknown, ip: string): Promise<boolean> => {
+export const TURNSTILE_ACTION = 'book'
+
+export const verifyTurnstile = async (token: unknown, ip: string, hostname?: string): Promise<boolean> => {
   const secret = process.env.TURNSTILE_SECRET_KEY
   if (!secret) return process.env.VERCEL_ENV !== 'production'
   if (typeof token !== 'string' || !token || token.length > 2048) return false
@@ -17,8 +19,9 @@ export const verifyTurnstile = async (token: unknown, ip: string): Promise<boole
       body,
       signal: AbortSignal.timeout(5000),
     })
-    const data = (await res.json()) as { success?: boolean }
-    return data.success === true
+    const data = (await res.json()) as { success?: boolean; action?: string; hostname?: string }
+    // A token solved for another form or another site must not count here.
+    return data.success === true && data.action === TURNSTILE_ACTION && (!hostname || !data.hostname || data.hostname === hostname)
   } catch {
     return false
   }

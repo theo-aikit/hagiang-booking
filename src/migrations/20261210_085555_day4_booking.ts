@@ -15,6 +15,7 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   ALTER TABLE "bookings" ADD COLUMN "inventory_state" "enum_bookings_inventory_state" DEFAULT 'none';
   ALTER TABLE "bookings" ADD COLUMN "zalo" varchar;
   ALTER TABLE "bookings" ADD COLUMN "consent_at" timestamp(3) with time zone;
+  ALTER TABLE "bookings" ADD COLUMN "consent_version" varchar;
   ALTER TABLE "payload_locked_documents_rels" ADD COLUMN "rate_limits_id" integer;
   CREATE UNIQUE INDEX "rate_limits_key_idx" ON "rate_limits" USING btree ("key");
   CREATE INDEX "rate_limits_updated_at_idx" ON "rate_limits" USING btree ("updated_at");
@@ -33,6 +34,7 @@ export async function down({ db, payload, req }: MigrateDownArgs): Promise<void>
   ALTER TABLE "bookings" DROP COLUMN "inventory_state";
   ALTER TABLE "bookings" DROP COLUMN "zalo";
   ALTER TABLE "bookings" DROP COLUMN "consent_at";
+  ALTER TABLE "bookings" DROP COLUMN "consent_version";
   ALTER TABLE "payload_locked_documents_rels" DROP COLUMN "rate_limits_id";
   DROP TYPE "public"."enum_bookings_inventory_state";`)
 }

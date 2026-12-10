@@ -47,12 +47,21 @@ export const mergeHolds = (holds: Hold[]): Hold[] => {
 
 type Tx = { execute: (q: ReturnType<typeof sql>) => Promise<{ rows: unknown[] }> }
 
-/** The drizzle handle for the request's transaction (or the pool when there is none). */
-export const txFor = (payload: Payload, req?: Partial<PayloadRequest>): Tx => {
+/**
+ * The drizzle handle for the request's transaction (or the pool when there is none).
+ * Payload may store `req.transactionID` as a promise, so it is awaited.
+ */
+export const txFor = async (payload: Payload, req?: Partial<PayloadRequest>): Promise<Tx> => {
   const db = payload.db as unknown as PostgresAdapter
-  const id = req?.transactionID
+  const id = await req?.transactionID
   const session = typeof id === 'string' || typeof id === 'number' ? db.sessions?.[id] : undefined
   return (session?.db ?? db.drizzle) as unknown as Tx
+}
+
+/** True when `req` carries a live transaction. Inventory moves must never run outside one. */
+export const inTransaction = async (payload: Payload, req?: Partial<PayloadRequest>): Promise<boolean> => {
+  const id = await req?.transactionID
+  return (typeof id === 'string' || typeof id === 'number') && Boolean((payload.db as unknown as PostgresAdapter).sessions?.[id])
 }
 
 /**
@@ -75,11 +84,14 @@ export const takeHolds = async (tx: Tx, holds: Hold[]): Promise<number> => {
   return -1
 }
 
-/** Give back held units (cancelled or expired before the deposit). */
+/**
+ * Give back held units (cancelled or expired before the deposit). No clamping: if the counters
+ * ever drift, the CHECK constraint (held >= 0) fails the transaction instead of hiding it.
+ */
 export const releaseHolds = async (tx: Tx, holds: Hold[]): Promise<void> => {
   for (const h of holds)
     await tx.execute(sql`
-      UPDATE "inventory" SET "held" = greatest("held" - ${h.qty}, 0), "updated_at" = now()
+      UPDATE "inventory" SET "held" = "held" - ${h.qty}, "updated_at" = now()
       WHERE "sku" = ${h.sku} AND "day" = ${h.day}`)
 }
 
@@ -87,7 +99,7 @@ export const releaseHolds = async (tx: Tx, holds: Hold[]): Promise<void> => {
 export const releaseSold = async (tx: Tx, holds: Hold[]): Promise<void> => {
   for (const h of holds)
     await tx.execute(sql`
-      UPDATE "inventory" SET "sold" = greatest("sold" - ${h.qty}, 0), "updated_at" = now()
+      UPDATE "inventory" SET "sold" = "sold" - ${h.qty}, "updated_at" = now()
       WHERE "sku" = ${h.sku} AND "day" = ${h.day}`)
 }
 
@@ -95,6 +107,6 @@ export const releaseSold = async (tx: Tx, holds: Hold[]): Promise<void> => {
 export const holdsToSold = async (tx: Tx, holds: Hold[]): Promise<void> => {
   for (const h of holds)
     await tx.execute(sql`
-      UPDATE "inventory" SET "held" = greatest("held" - ${h.qty}, 0), "sold" = "sold" + least(${h.qty}, "held"), "updated_at" = now()
+      UPDATE "inventory" SET "held" = "held" - ${h.qty}, "sold" = "sold" + ${h.qty}, "updated_at" = now()
       WHERE "sku" = ${h.sku} AND "day" = ${h.day}`)
 }

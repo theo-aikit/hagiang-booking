@@ -23,15 +23,15 @@ export async function POST(req: NextRequest) {
   const parsed = parseBookingRequest(read.body)
   if (!parsed.ok) return json({ error: parsed.error, line: parsed.line }, 400)
   const token = (read.body as { turnstileToken?: unknown }).turnstileToken
-  if (!(await verifyTurnstile(token, ip))) return json({ error: 'captcha_failed' }, 400)
-  if (!(await hit(payload, LIMITS.bookPhone, parsed.input.phone))) return json({ error: 'rate_limited' }, 429)
+  if (!(await verifyTurnstile(token, ip, req.nextUrl.hostname))) return json({ error: 'captcha_failed' }, 400)
 
   try {
     const result = await createBooking(payload, parsed.input)
-    if (!result.ok) return json({ error: result.error, line: result.line }, 409)
+    if (!result.ok) return json({ error: result.error, line: result.line }, result.error === 'too_many_open' ? 429 : 409)
     return json(result, 201)
   } catch (err) {
-    payload.logger.error({ err, msg: 'booking failed' })
+    // Message only: DB error details can echo guest data (e.g. a constraint's key values).
+    payload.logger.error(`booking failed: ${err instanceof Error ? err.name : 'error'}`)
     return json({ error: 'server_error' }, 500)
   }
 }
