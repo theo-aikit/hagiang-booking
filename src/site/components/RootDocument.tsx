@@ -3,7 +3,8 @@ import Link from 'next/link'
 import React from 'react'
 import { bt } from '../bookingText'
 import { CartLink } from '../cart/CartLink'
-import { busPath, href, lookupPath, t, type Locale } from '../i18n'
+import { busPath, guidePath, href, lookupPath, t, type Locale } from '../i18n'
+import { gt } from '../guideText'
 import { cn } from '../utils'
 import { LangSwitch } from './LangSwitch'
 import '../globals.css'
@@ -38,6 +39,9 @@ export function RootDocument({ locale, children }: { locale: Locale; children: R
               <Link href={busPath(locale)} className="hidden font-medium no-underline hover:underline sm:inline">
                 {d.buses}
               </Link>
+              <Link href={guidePath(locale)} className="hidden font-medium no-underline hover:underline sm:inline">
+                {gt(locale).guides}
+              </Link>
               <Link href={lookupPath(locale)} className="hidden font-medium no-underline hover:underline md:inline">
                 {bt(locale).lookupTitle}
               </Link>
@@ -48,7 +52,15 @@ export function RootDocument({ locale, children }: { locale: Locale; children: R
         </header>
         <main id="main">{children}</main>
         <footer className="bg-ink py-8 text-sm text-stone">
-          <div className="wrap">
+          <div className="wrap grid gap-3">
+            <nav aria-label={locale === 'vi' ? 'Chân trang' : 'Footer'}>
+              <ul className="flex flex-wrap gap-x-5 gap-y-1">
+                <li><Link href={href(locale)} className="text-stone">{d.homestays}</Link></li>
+                <li><Link href={busPath(locale)} className="text-stone">{d.buses}</Link></li>
+                <li><Link href={guidePath(locale)} className="text-stone">{gt(locale).guides}</Link></li>
+                <li><Link href={lookupPath(locale)} className="text-stone">{bt(locale).lookupTitle}</Link></li>
+              </ul>
+            </nav>
             <p>{d.footer}</p>
           </div>
         </footer>

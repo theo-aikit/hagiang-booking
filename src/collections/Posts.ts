@@ -18,6 +18,12 @@ export const Posts: CollectionConfig = {
     { name: 'title', type: 'text', required: true, localized: true },
     slugField('title'),
     {
+      name: 'isDemo',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: { position: 'sidebar', description: 'Bài mẫu: không vào sitemap, không cho máy tìm kiếm lập chỉ mục' },
+    },
+    {
       name: 'category',
       type: 'select',
       required: true,
@@ -29,7 +35,7 @@ export const Posts: CollectionConfig = {
       ],
     },
     { name: 'destination', type: 'relationship', relationTo: 'destinations' },
-    { name: 'area', type: 'text' },
+    { name: 'area', type: 'text', admin: { description: 'Mã chặng trên vòng cung (ví dụ dong-van): bài hiện ở trang chặng và gợi ý homestay ở chặng đó' } },
     { name: 'excerpt', type: 'textarea', localized: true },
     { name: 'cover', type: 'upload', relationTo: 'media' },
     { name: 'content', type: 'richText', localized: true },

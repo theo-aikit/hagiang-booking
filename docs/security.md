@@ -56,6 +56,12 @@ PR chạm vào một trong các phần sau cần thêm **một lượt review b�
 - Biết trước (Ngày 5): form đặt chỗ gửi email tới địa chỉ khách nhập (giới hạn bởi Turnstile và 10 yêu cầu/giờ mỗi IP; nội dung không chứa chữ khách nhập). CSV của bảng kê đã gửi được tính lại từ đơn hiện tại, nên nếu admin sửa tiền trên đơn đã hoàn thành thì CSV có thể lệch tổng đã gửi. Email nhắc cọc gửi sau khi trả phản hồi (`after()`); ngoài request (script, seed) thì gửi ngay trong transaction.
 - Biết trước: Giá đọc ngoài transaction: giá đổi giữa lúc báo giá và lúc giữ chỗ không bị bắt, chấp nhận vì nhân viên xác nhận lại từng đơn.
 
+## Trang công khai Ngày 6
+
+- Cẩm nang và trang chặng đọc với quyền khách: chỉ bài `published` (`draft: false`), chỉ homestay của đối tác đang hoạt động. Test: bài nháp không đọc được dù yêu cầu `draft: true` (`access.int.spec.ts`), sitemap không có đối tác tắt, dữ liệu mẫu hay bài nháp (`guides.int.spec.ts`).
+- JSON-LD in nội dung từ CMS trong `<script>`: `<` được thay bằng `\u003c` nên tên hay mô tả không đóng được thẻ script. `LodgingBusiness` chỉ dùng trường công khai, không có liên hệ, ngân hàng hay hoa hồng.
+- Bản Preview không cho máy tìm kiếm lập chỉ mục (robots chặn tất cả, `noindex`), nhưng vẫn cần Vercel Deployment Protection (#4).
+
 ## Việc theo tính năng (chưa làm)
 
 | Khi | Việc |

@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
-import { formatVND, href, t, type Locale } from '../i18n'
+import { formatVND, href, stopPath, t, type Locale } from '../i18n'
 import { getLoopAreas, listHomestays, type Area, type HomestayCard } from '../data'
-import { alternates, firstParam } from '../meta'
+import { alternates, firstParam, pageOpenGraph } from '../meta'
+import { gt } from '../guideText'
 import { KarstMark } from '../components/RootDocument'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -13,8 +14,11 @@ import { cn } from '../utils'
 type SP = Record<string, string | string[] | undefined>
 
 export const homestayListMetadata = (locale: Locale): Metadata => ({
-  title: t(locale).homestays,
+  // The home page: the full site name reads better in search results than "Homestay · …".
+  title: { absolute: `${t(locale).siteName}: ${locale === 'vi' ? 'homestay và xe khách vòng cung Hà Giang' : 'Ha Giang Loop homestays and buses'}` },
+  description: gt(locale).homeDescription,
   alternates: alternates(locale, '/'),
+  openGraph: pageOpenGraph(locale, { title: t(locale).siteName, description: gt(locale).homeDescription, url: href(locale) }),
 })
 
 export async function HomestayListPage({ locale, searchParams }: { locale: Locale; searchParams: SP }) {
@@ -35,9 +39,16 @@ export async function HomestayListPage({ locale, searchParams }: { locale: Local
       <LoopStrip locale={locale} areas={areas} current={area} />
 
       <section className="wrap pt-8 pb-16" aria-labelledby="listing-title">
-        <h2 id="listing-title" className="mb-5 text-2xl font-extrabold tracking-tight">
-          {area ? `${d.homestays}: ${areaName(area)}` : d.homestays}
-        </h2>
+        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 id="listing-title" className="text-2xl font-extrabold tracking-tight">
+            {area ? `${d.homestays}: ${areaName(area)}` : d.homestays}
+          </h2>
+          {area && (
+            <Link href={stopPath(locale, area)} className="font-medium">
+              {gt(locale).seeStop(areaName(area) ?? '')}
+            </Link>
+          )}
+        </div>
         {homestays.length === 0 ? (
           <Card>
             <CardContent className="grid justify-items-start gap-4">
@@ -96,7 +107,7 @@ function LoopStrip({ locale, areas, current }: { locale: Locale; areas: Area[]; 
   )
 }
 
-function StayRow({ h, locale, areaName }: { h: HomestayCard; locale: Locale; areaName?: string }) {
+export function StayRow({ h, locale, areaName }: { h: HomestayCard; locale: Locale; areaName?: string }) {
   const d = t(locale)
   const link = href(locale, `/homestay/${h.slug}`)
   return (

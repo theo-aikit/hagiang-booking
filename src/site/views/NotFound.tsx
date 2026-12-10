@@ -10,7 +10,7 @@ export function NotFoundView({ locale }: { locale: Locale }) {
       <Card>
         <CardContent className="grid justify-items-start gap-4">
           <h1 className="text-2xl font-extrabold tracking-tight">{vi ? 'Không tìm thấy trang này' : 'Page not found'}</h1>
-          <p>{vi ? 'Homestay này không còn nhận khách hoặc đường dẫn bị sai.' : 'This homestay is no longer listed, or the link is wrong.'}</p>
+          <p>{vi ? 'Trang này không còn hoặc đường dẫn bị sai.' : 'This page no longer exists, or the link is wrong.'}</p>
           <Button asChild>
             <Link href={href(locale)}>{vi ? 'Xem tất cả homestay' : 'See all homestays'}</Link>
           </Button>

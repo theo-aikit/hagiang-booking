@@ -7,14 +7,16 @@ import { BusSearchForm } from '../components/BusSearchForm'
 import { parseBusSearch, busSearchQuery, type BusSearch } from '../busSearch'
 import { searchBusTrips, type BusTripRow } from '../data'
 import { busPath, dayLabel, formatVND, kindLabel, t, type Locale } from '../i18n'
-import { alternates } from '../meta'
+import { alternates, pageOpenGraph } from '../meta'
+import { gt } from '../guideText'
 import { cn } from '../utils'
 
 type SP = Record<string, string | string[] | undefined>
 
 export const busListMetadata = (locale: Locale): Metadata => ({
   title: t(locale).bus.title,
-  description: t(locale).bus.lede,
+  description: gt(locale).busDescription,
+  openGraph: pageOpenGraph(locale, { title: t(locale).bus.title, description: gt(locale).busDescription, url: busPath(locale) }),
   alternates: {
     ...alternates(locale, '/'),
     canonical: busPath(locale),

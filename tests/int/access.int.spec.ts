@@ -490,3 +490,18 @@ describe('Day 5 staff endpoints', () => {
     }
   })
 })
+
+describe('Day 6 guides', () => {
+  it('anonymous visitors never read draft guides, even when asking for drafts', async () => {
+    const slug = `${TAG}-draft-guide`
+    await payload.create({ collection: 'posts', data: { title: 'Nháp', slug, category: 'guide', _status: 'draft' } })
+    try {
+      for (const draft of [false, true]) {
+        const r = await payload.find({ collection: 'posts', where: { slug: { equals: slug } }, overrideAccess: false, draft })
+        expect(r.docs, `draft=${draft}`).toHaveLength(0)
+      }
+    } finally {
+      await payload.delete({ collection: 'posts', where: { slug: { equals: slug } } })
+    }
+  })
+})

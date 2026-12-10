@@ -12,9 +12,10 @@ import type { BusSearch } from './busSearch'
  * exactly what an anonymous visitor may see, even when a staff member is logged in.
  */
 
-export type Area = { code: string; name: string }
+export type Area = { code: string; name: string; summary?: string | null }
 
-export const getLoopAreas = async (locale: Locale): Promise<Area[]> => {
+/** Cached per request: layouts, metadata and pages all need the stops. */
+export const getLoopAreas = cache(async (locale: Locale): Promise<Area[]> => {
   const payload = await getPayloadClient()
   const res = await payload.find({
     collection: 'destinations',
@@ -25,8 +26,8 @@ export const getLoopAreas = async (locale: Locale): Promise<Area[]> => {
     overrideAccess: false,
   })
   const d = res.docs[0] as Destination | undefined
-  return (d?.areas ?? []).map((a) => ({ code: a.code, name: a.name }))
-}
+  return (d?.areas ?? []).map((a) => ({ code: a.code, name: a.name, summary: a.summary }))
+})
 
 export type HomestayCard = Pick<Provider, 'id' | 'name' | 'slug' | 'area' | 'shortDescription' | 'isDemo'> & {
   image?: Media

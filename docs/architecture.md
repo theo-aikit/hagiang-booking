@@ -1,17 +1,26 @@
 # Kiến trúc
 
-> Trạng thái: Ngày 1 có dữ liệu, admin và API của Payload; Ngày 2 có trang homestay và lịch giá. Các mục đánh dấu **(kế hoạch)** chưa có code.
+> Trạng thái: đã xong Ngày 1–6 (dữ liệu, trang homestay, xe khách, giỏ hàng và đặt chỗ, quy trình nhân viên, cẩm nang và SEO). Các mục đánh dấu **(kế hoạch)** chưa có code.
 
 ## Tổng quan
 
 Một ứng dụng Next.js 16 duy nhất chạy trên Vercel, gồm:
 
-- **Web khách**: tiếng Việt ở `/` (`src/app/(vi)`), tiếng Anh ở `/en` (`src/app/(en)/en`). Hai nhóm là hai root layout riêng để `<html lang>` đúng; file route chỉ gọi view dùng chung trong `src/site/` (`views/`, `i18n.ts`, `data.ts`). Giao diện dùng Tailwind CSS 4 và shadcn/ui (`src/site/components/ui/`), xem `docs/decisions/0004-tailwind-va-shadcn.md`. Đã có: danh sách homestay lọc theo chặng, trang chi tiết với lịch giá theo ngày và form tính giá. Xe khách (Ngày 3): danh sách chuyến theo ngày ở `/xe-khach` và `/en/bus` (một chiều hoặc khứ hồi, số người, loại cabin, sắp xếp theo giờ hoặc giá) và trang tuyến `/xe-khach/<id>` (loại cabin, điểm đón, lịch giá theo chiều). Kế hoạch: giỏ hàng (Ngày 4), cẩm nang (Ngày 6).
+- **Web khách**: tiếng Việt ở `/` (`src/app/(vi)`), tiếng Anh ở `/en` (`src/app/(en)/en`). Hai nhóm là hai root layout riêng để `<html lang>` đúng; file route chỉ gọi view dùng chung trong `src/site/` (`views/`, `i18n.ts`, `data.ts`). Giao diện dùng Tailwind CSS 4 và shadcn/ui (`src/site/components/ui/`), xem `docs/decisions/0004-tailwind-va-shadcn.md`. Đã có: danh sách homestay lọc theo chặng, trang chi tiết với lịch giá theo ngày và form tính giá. Xe khách (Ngày 3): danh sách chuyến theo ngày ở `/xe-khach` và `/en/bus` (một chiều hoặc khứ hồi, số người, loại cabin, sắp xếp theo giờ hoặc giá) và trang tuyến `/xe-khach/<id>` (loại cabin, điểm đón, lịch giá theo chiều). Giỏ hàng và tra cứu đơn (Ngày 4). Cẩm nang và trang chặng (Ngày 6, xem dưới).
 - `src/site/data.ts` luôn đọc với quyền khách (`overrideAccess: false`, không có user), nên nhân viên đang đăng nhập vẫn thấy đúng trang khách thấy.
 - **Route công khai** (`src/app/(public-api)`): `GET /api/availability/rooms?ids=1,2&from=&to=` trả giá và số chỗ còn lại theo đêm; `GET /api/availability/bus?ids=1,2&direction=outbound|return&from=&to=` trả giá một chiều mỗi cabin và số cabin còn lại theo ngày khởi hành.
 - **Payload CMS 3** (`src/app/(payload)`): trang `/admin` cho nhân viên và REST/GraphQL API ở `/api`.
 - **PostgreSQL** (Neon, Singapore): toàn bộ dữ liệu. Schema chỉ đổi qua migration.
 - **Cloudflare R2**: ảnh, qua `@payloadcms/storage-s3`.
+
+## Cẩm nang, trang chặng và SEO (Ngày 6)
+
+- Cẩm nang: `/cam-nang` và `/en/guides` (lọc theo loại bài), bài ở `/cam-nang/<slug>` và `/en/guides/<slug>`. Slug dùng chung cho hai ngôn ngữ; bài chưa dịch thì hiện bản tiếng Việt (fallback của Payload). Chỉ bài `published` (`src/site/guides.ts`, đọc với quyền khách). Mục lục lấy từ các heading h2/h3 của bài; bài có `area` thì cuối bài gợi ý homestay ở chặng đó và các bài cùng chặng.
+- Trang chặng: `/chang/<mã>` và `/en/stops/<mã>`, mã lấy từ `destinations.areas` của Hà Giang (thêm trường `summary` để giới thiệu). Trang có giới thiệu, homestay ở chặng, bài cẩm nang của chặng và đường tới các chặng khác.
+- Metadata (`src/site/meta.ts`): mọi trang có tiêu đề, mô tả, canonical, hreflang vi/en/x-default và Open Graph. Ảnh OG mặc định `public/og.png`; homestay và bài viết dùng ảnh của chính nó nếu có. Trang từ dữ liệu mẫu (`isDemo`) có `noindex`. Giỏ hàng và tra cứu luôn `noindex`.
+- Dữ liệu có cấu trúc (`src/site/components/JsonLd.tsx`): `LodgingBusiness` cho homestay (chỉ trường công khai: tên, mô tả, ảnh, địa chỉ, toạ độ, khoảng giá, tiện nghi), `Article` cho bài viết, `BreadcrumbList` cho homestay, bài viết và trang chặng.
+- `sitemap.xml` (`src/app/sitemap.ts`): trang chủ, xe khách, cẩm nang, các chặng, homestay và tuyến xe đang hoạt động, bài đã xuất bản, cả hai ngôn ngữ kèm hreflang; bỏ dữ liệu mẫu. `robots.txt` chặn `/admin`, `/api/`, giỏ hàng, tra cứu. Bản Preview trên Vercel (`VERCEL_ENV` khác `production`): robots chặn tất cả, sitemap rỗng, mọi trang `noindex`.
+- `NEXT_PUBLIC_SITE_URL` là gốc của canonical, hreflang, sitemap và OG: phải đúng domain thật ở Production.
 
 ## Luồng đặt chỗ (request-to-book)
 

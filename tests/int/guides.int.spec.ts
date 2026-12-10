@@ -1,0 +1,124 @@
+/**
+ * Day 6: guides, stops, sitemap, robots, structured data.
+ * Runs against DATABASE_URL (migrated). Creates its own fixtures and removes them.
+ */
+import { getPayload, type Payload } from 'payload'
+import config from '@/payload.config'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { getGuide, headingsOf, listGuides, plainText } from '@/site/guides'
+import { guidePath, stopPath, switchPath } from '@/site/i18n'
+import { ldJson } from '@/site/components/JsonLd'
+import sitemap from '@/app/sitemap'
+import robots from '@/app/robots'
+
+const TAG = `g6-${Date.now()}`
+let payload: Payload
+const lex = (...children: Record<string, unknown>[]) => ({ root: { type: 'root', children, direction: 'ltr', format: '', indent: 0, version: 1 } })
+const node = (type: string, text: string, extra: Record<string, unknown> = {}) => ({
+  type,
+  ...extra,
+  children: [{ type: 'text', text, format: 0, detail: 0, mode: 'normal', style: '', version: 1 }],
+  direction: 'ltr',
+  format: '',
+  indent: 0,
+  version: 1,
+})
+const post = (slug: string, extra: Record<string, unknown> = {}) =>
+  payload.create({
+    collection: 'posts',
+    data: { title: `${TAG} ${slug}`, slug: `${TAG}-${slug}`, category: 'guide', area: 'dong-van', content: lex(node('paragraph', 'Nội dung')) as never, _status: 'published', ...extra },
+  })
+
+beforeAll(async () => {
+  payload = await getPayload({ config: await config })
+  const dest = await payload.create({ collection: 'destinations', data: { name: `${TAG} dest`, slug: `${TAG}-dest` } })
+  const base = { type: 'homestay' as const, destination: dest.id, area: 'dong-van', depositPercent: 50, commissionPercent: 10 }
+  await payload.create({ collection: 'providers', data: { ...base, name: `${TAG} real`, slug: `${TAG}-real` } })
+  await payload.create({ collection: 'providers', data: { ...base, name: `${TAG} off`, slug: `${TAG}-off`, active: false } })
+  await payload.create({ collection: 'providers', data: { ...base, name: `${TAG} demo`, slug: `${TAG}-demo`, isDemo: true } })
+  await post('live')
+  await post('draft', { _status: 'draft' })
+  await post('demo', { isDemo: true })
+}, 120_000)
+
+afterAll(async () => {
+  if (!payload) return
+  await payload.delete({ collection: 'posts', where: { slug: { like: TAG } } })
+  await payload.delete({ collection: 'providers', where: { slug: { like: TAG } } })
+  await payload.delete({ collection: 'destinations', where: { slug: { like: TAG } } })
+}, 120_000)
+
+const env = { ...process.env }
+afterEach(() => {
+  process.env.VERCEL_ENV = env.VERCEL_ENV
+  if (env.VERCEL_ENV === undefined) delete process.env.VERCEL_ENV
+})
+
+describe('guides (issue #38)', () => {
+  it('lists and opens only published guides', async () => {
+    const slugs = (await listGuides('vi', { area: 'dong-van', limit: 200 })).map((g) => g.slug)
+    expect(slugs).toContain(`${TAG}-live`)
+    expect(slugs).not.toContain(`${TAG}-draft`)
+    expect(await getGuide(`${TAG}-draft`, 'vi')).toBeNull()
+    expect((await getGuide(`${TAG}-live`, 'en'))?.title).toBe(`${TAG} live`) // falls back to Vietnamese
+  })
+
+  it('builds unique heading ids for the table of contents and a plain-text description', () => {
+    const doc = lex(
+      node('heading', 'Ngày 1: Đồng Văn', { tag: 'h2' }),
+      node('paragraph', 'Đi sớm.'),
+      node('heading', 'Ngày 1: Đồng Văn', { tag: 'h2' }),
+      node('heading', 'Ăn gì', { tag: 'h3' }),
+      node('heading', 'Bỏ qua', { tag: 'h4' }),
+      node('heading', '   ', { tag: 'h2' }),
+    )
+    expect(headingsOf(doc)).toEqual([
+      { id: 'ngay-1-dong-van', text: 'Ngày 1: Đồng Văn', level: 2 },
+      { id: 'ngay-1-dong-van-2', text: 'Ngày 1: Đồng Văn', level: 2 },
+      { id: 'an-gi', text: 'Ăn gì', level: 3 },
+    ])
+    expect(headingsOf(null)).toEqual([])
+    expect(plainText(lex(node('paragraph', 'a '.repeat(200))), 20).length).toBeLessThanOrEqual(20)
+  })
+
+  it('paths translate between languages', () => {
+    expect(guidePath('vi', 'x')).toBe('/cam-nang/x')
+    expect(guidePath('en', 'x')).toBe('/en/guides/x')
+    expect(stopPath('en', 'dong-van')).toBe('/en/stops/dong-van')
+    expect(switchPath('/cam-nang/x', 'en')).toBe('/en/guides/x')
+    expect(switchPath('/en/stops/meo-vac', 'vi')).toBe('/chang/meo-vac')
+  })
+})
+
+describe('sitemap and robots (issue #41)', () => {
+  it('lists active real homestays and published real guides in both languages, nothing else', async () => {
+    const urls = (await sitemap()).map((e) => e.url)
+    const has = (p: string) => urls.some((u) => u.endsWith(p))
+    expect(has(`/homestay/${TAG}-real`)).toBe(true)
+    expect(has(`/en/homestay/${TAG}-real`)).toBe(true)
+    expect(has(`/cam-nang/${TAG}-live`)).toBe(true)
+    expect(has(`/en/guides/${TAG}-live`)).toBe(true)
+    for (const hidden of [`${TAG}-off`, `${TAG}-demo`, `${TAG}-draft`]) expect(urls.some((u) => u.includes(hidden)), hidden).toBe(false)
+    expect(urls.some((u) => /\/admin|\/api\/|gio-hang|tra-cuu|\/cart|\/lookup/.test(u))).toBe(false)
+    const entry = (await sitemap()).find((e) => e.url.endsWith(`/cam-nang/${TAG}-live`))
+    expect(Object.keys(entry?.alternates?.languages ?? {})).toEqual(['vi', 'en', 'x-default'])
+  })
+
+  it('previews are not indexed', async () => {
+    process.env.VERCEL_ENV = 'preview'
+    expect(await sitemap()).toEqual([])
+    expect(robots().rules).toEqual({ userAgent: '*', disallow: '/' })
+    process.env.VERCEL_ENV = 'production'
+    const r = robots()
+    expect(r.sitemap).toMatch(/\/sitemap\.xml$/)
+    expect(JSON.stringify(r.rules)).toContain('/admin')
+  })
+})
+
+describe('structured data (issue #40)', () => {
+  it('JSON-LD cannot close its script tag', () => {
+    const out = ldJson({ name: '</script><script>alert(1)</script>' })
+    expect(out).not.toContain('<')
+    expect(JSON.parse(out).name).toBe('</script><script>alert(1)</script>')
+  })
+})

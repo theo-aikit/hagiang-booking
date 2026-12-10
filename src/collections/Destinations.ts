@@ -20,6 +20,7 @@ export const Destinations: CollectionConfig = {
       fields: [
         { name: 'name', type: 'text', required: true },
         { name: 'code', type: 'text', required: true },
+        { name: 'summary', type: 'textarea', localized: true, admin: { description: 'Giới thiệu ngắn ở trang chặng' } },
       ],
     },
   ],
