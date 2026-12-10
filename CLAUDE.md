@@ -16,7 +16,7 @@ Read README.md and docs/architecture.md first. Record big decisions in docs/deci
 - Demo data: names start with `[Mẫu]`, `isDemo: true`.
 
 ## Workflow
-- Never push to `main`. Work on a branch, open a PR using the template, wait for CI (`check`) to pass.
+- Never push to `main` (owner: enable branch protection on `main` with required check `check`). Work on a branch, open a PR using the template, wait for CI (`check`) to pass.
 - Each PR gets an independent review by a separate agent that reads the diff without the author's conclusions. The owner merges.
 - PRs that add a migration say so in the description and explain the rollback.
 

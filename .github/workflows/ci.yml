@@ -38,7 +38,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Typecheck
-        run: pnpm exec tsc --noEmit
+        run: pnpm typecheck
       - name: Lint
         run: pnpm lint
       - name: Generated types are up to date
@@ -47,6 +47,14 @@ jobs:
           git diff --exit-code src/payload-types.ts || (echo "::error::Run pnpm generate:types and commit src/payload-types.ts" && exit 1)
       - name: Migrations apply on an empty database
         run: pnpm migrate
+      - name: No schema change without a migration
+        run: |
+          pnpm payload migrate:create drift_check --skip-empty
+          if [ -n "$(git status --porcelain src/migrations)" ]; then
+            echo "::error::Collections changed without a migration. Run pnpm migrate:create <name> and commit it."
+            git status --porcelain src/migrations
+            exit 1
+          fi
       - name: Seed runs twice (idempotent)
         run: pnpm seed && pnpm seed
       - name: Integration tests
