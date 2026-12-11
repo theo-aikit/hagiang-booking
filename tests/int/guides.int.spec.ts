@@ -51,8 +51,10 @@ afterAll(async () => {
 
 const env = { ...process.env }
 afterEach(() => {
-  process.env.VERCEL_ENV = env.VERCEL_ENV
-  if (env.VERCEL_ENV === undefined) delete process.env.VERCEL_ENV
+  for (const k of ['VERCEL_ENV', 'SITE_NOINDEX'] as const) {
+    if (env[k] === undefined) delete process.env[k]
+    else process.env[k] = env[k]
+  }
 })
 
 describe('guides (issue #38)', () => {
@@ -147,6 +149,7 @@ describe('metadata (issue #40)', () => {
 
 describe('sitemap and robots (issue #41)', () => {
   it('lists active real homestays and published real guides in both languages, nothing else', async () => {
+    delete process.env.SITE_NOINDEX
     const urls = (await sitemap()).map((e) => e.url)
     const has = (p: string) => urls.some((u) => u.endsWith(p))
     expect(has(`/homestay/${TAG}-real`)).toBe(true)
@@ -160,10 +163,17 @@ describe('sitemap and robots (issue #41)', () => {
   })
 
   it('previews are not indexed', async () => {
+    delete process.env.SITE_NOINDEX
     process.env.VERCEL_ENV = 'preview'
     expect(await sitemap()).toEqual([])
     expect(robots().rules).toEqual({ userAgent: '*', disallow: '/' })
     process.env.VERCEL_ENV = 'production'
+    process.env.SITE_NOINDEX = 'true'
+    expect(robots().rules).toEqual({ userAgent: '*', disallow: '/' })
+    expect(await sitemap()).toEqual([])
+    expect(demoRobots(false)).toEqual({ index: false, follow: false })
+    expect((await import('@/site/meta')).siteMetadata('vi').robots).toEqual({ index: false, follow: false })
+    delete process.env.SITE_NOINDEX
     const r = robots()
     expect(r.sitemap).toMatch(/\/sitemap\.xml$/)
     expect(JSON.stringify(r.rules)).toContain('/admin')
