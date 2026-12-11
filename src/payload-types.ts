@@ -198,7 +198,7 @@ export interface Booking {
   depositTotal?: number | null;
   customerNote?: string | null;
   /**
-   * Lúc khách đồng ý cho xử lý dữ liệu cá nhân (Nghị định 13/2023)
+   * Lúc khách đồng ý cho xử lý dữ liệu cá nhân (Luật Bảo vệ dữ liệu cá nhân 91/2025)
    */
   consentAt?: string | null;
   /**

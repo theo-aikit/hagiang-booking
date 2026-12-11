@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { checkRange } from '@/lib/availability'
 import { busCalendars, MAX_BUS_ROUTES, publicBusRoutes } from '@/lib/busAvailability'
 import { getPayloadClient } from '@/lib/payload'
+import { clientIp, hit, LIMITS } from '@/lib/rateLimit'
 import { shownUnits } from '@/lib/pricing'
 
 /**
@@ -11,6 +12,10 @@ import { shownUnits } from '@/lib/pricing'
  * Unknown, inactive or hidden routes are left out of the response.
  */
 export async function GET(req: NextRequest) {
+  const payload = await getPayloadClient()
+  if (!(await hit(payload, LIMITS.availabilityIp, clientIp(req.headers)))) {
+    return NextResponse.json({ error: 'rate_limited' }, { status: 429 })
+  }
   const sp = req.nextUrl.searchParams
   const rawIds = (sp.get('ids') ?? '').split(',').filter(Boolean)
   if (!rawIds.length || rawIds.length > MAX_BUS_ROUTES || !rawIds.every((s) => /^\d{1,9}$/.test(s))) {
@@ -23,7 +28,6 @@ export async function GET(req: NextRequest) {
   const range = checkRange(sp.get('from'), sp.get('to'))
   if (!range.ok) return NextResponse.json({ error: range.error }, { status: 400 })
 
-  const payload = await getPayloadClient()
   const routes = await publicBusRoutes(payload, { ids: [...new Set(rawIds.map(Number))] })
   const calendars = await busCalendars(payload, routes, direction, range.from, range.to)
   const out = Object.fromEntries(

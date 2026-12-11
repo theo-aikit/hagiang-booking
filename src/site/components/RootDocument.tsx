@@ -3,7 +3,7 @@ import Link from 'next/link'
 import React from 'react'
 import { bt } from '../bookingText'
 import { CartLink } from '../cart/CartLink'
-import { busPath, guidePath, href, lookupPath, t, type Locale } from '../i18n'
+import { busPath, guidePath, href, lookupPath, privacyPath, t, type Locale } from '../i18n'
 import { gt } from '../guideText'
 import { cn } from '../utils'
 import { LangSwitch } from './LangSwitch'
@@ -59,6 +59,7 @@ export function RootDocument({ locale, children }: { locale: Locale; children: R
                 <li><Link href={busPath(locale)} className="text-stone">{d.buses}</Link></li>
                 <li><Link href={guidePath(locale)} className="text-stone">{gt(locale).guides}</Link></li>
                 <li><Link href={lookupPath(locale)} className="text-stone">{bt(locale).lookupTitle}</Link></li>
+                <li><Link href={privacyPath(locale)} className="text-stone">{locale === 'vi' ? 'Quyền riêng tư' : 'Privacy'}</Link></li>
               </ul>
             </nav>
             <p>{d.footer}</p>

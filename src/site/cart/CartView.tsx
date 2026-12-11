@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { bt } from '../bookingText'
-import { busPath, dayLabel, formatVND, href, kindLabel, lookupPath, type Locale } from '../i18n'
+import { busPath, dayLabel, formatVND, href, kindLabel, lookupPath, privacyPath, type Locale } from '../i18n'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
@@ -137,7 +137,13 @@ export function CartView({ locale }: { locale: Locale }) {
           </Field>
           <label className="flex items-start gap-2.5 text-sm">
             <input type="checkbox" name="consent" required className="mt-1 size-4 shrink-0 accent-primary" />
-            <span>{c.consent}</span>
+            <span>
+              {c.consent}{' '}
+              <Link href={privacyPath(locale)} target="_blank" className="underline">
+                {c.privacyLink}
+              </Link>
+              .
+            </span>
           </label>
           {TURNSTILE_SITE_KEY && <Turnstile siteKey={TURNSTILE_SITE_KEY} locale={locale} action="book" />}
           {formError && <p role="alert" className="font-bold text-highlight">{formError}</p>}

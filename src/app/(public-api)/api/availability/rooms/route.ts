@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { checkRange, MAX_ROOM_TYPES, roomCalendars } from '@/lib/availability'
 import { getPayloadClient } from '@/lib/payload'
+import { clientIp, hit, LIMITS } from '@/lib/rateLimit'
 import { shownUnits } from '@/lib/pricing'
 
 /**
@@ -9,6 +10,10 @@ import { shownUnits } from '@/lib/pricing'
  * Unknown, inactive or hidden room types are left out of the response.
  */
 export async function GET(req: NextRequest) {
+  const payload = await getPayloadClient()
+  if (!(await hit(payload, LIMITS.availabilityIp, clientIp(req.headers)))) {
+    return NextResponse.json({ error: 'rate_limited' }, { status: 429 })
+  }
   const sp = req.nextUrl.searchParams
   const rawIds = (sp.get('ids') ?? '').split(',').filter(Boolean)
   if (!rawIds.length || rawIds.length > MAX_ROOM_TYPES || !rawIds.every((s) => /^\d{1,9}$/.test(s))) {
@@ -17,7 +22,6 @@ export async function GET(req: NextRequest) {
   const range = checkRange(sp.get('from'), sp.get('to'))
   if (!range.ok) return NextResponse.json({ error: range.error }, { status: 400 })
 
-  const payload = await getPayloadClient()
   const calendars = await roomCalendars(payload, [...new Set(rawIds.map(Number))], range.from, range.to)
   const roomTypes = Object.fromEntries(
     Object.entries(calendars).map(([id, nights]) => [

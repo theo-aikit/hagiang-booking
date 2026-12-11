@@ -3,6 +3,7 @@ import { sql } from '@payloadcms/db-postgres'
 import type { Payload } from 'payload'
 import { txFor } from './holds'
 import { extendInventoryWindow } from './inventory'
+import { anonymiseExpiredGuestData } from './retention'
 
 /** Constant-time check of `Authorization: Bearer $CRON_SECRET`. No secret configured = refuse. */
 export const cronAuthorized = (header: string | null, secret = process.env.CRON_SECRET): boolean => {
@@ -56,5 +57,6 @@ export const runCron = async (payload: Payload) => {
   const holds = await expireHolds(payload)
   const inventoryRowsAdded = await extendInventoryWindow(payload)
   const rateLimitsPurged = await purgeRateLimits(payload)
-  return { ...holds, inventoryRowsAdded, rateLimitsPurged }
+  const guestsAnonymised = await anonymiseExpiredGuestData(payload)
+  return { ...holds, inventoryRowsAdded, rateLimitsPurged, guestsAnonymised }
 }

@@ -34,7 +34,8 @@ const text = {
     children: 'Trẻ em',
     note: 'Ghi chú cho nhân viên',
     consent:
-      'Tôi đồng ý để Hà Giang Booking xử lý tên, số điện thoại, Zalo, email và ghi chú của tôi để xác nhận đơn, chuyển cho đối tác trong đơn và liên hệ về chuyến đi, theo Nghị định 13/2023/NĐ-CP.',
+      'Tôi đồng ý để Hà Giang Booking xử lý tên, số điện thoại, Zalo, email và ghi chú của tôi để xác nhận đơn, chuyển cho đối tác trong đơn và liên hệ về chuyến đi, theo Luật Bảo vệ dữ liệu cá nhân và',
+    privacyLink: 'chính sách quyền riêng tư',
     submit: 'Gửi yêu cầu đặt chỗ',
     sending: 'Đang gửi…',
     noPayNow: 'Bạn chưa phải trả tiền. Chỉ cọc sau khi nhân viên xác nhận còn chỗ.',
@@ -145,7 +146,8 @@ const text = {
     children: 'Children',
     note: 'Note for our team',
     consent:
-      'I agree that Hà Giang Booking processes my name, phone, Zalo/WhatsApp, email and note to confirm this booking, share it with the partners in it and contact me about the trip, under Vietnam’s Decree 13/2023/ND-CP.',
+      'I agree that Hà Giang Booking processes my name, phone, Zalo/WhatsApp, email and note to confirm this booking, share it with the partners in it and contact me about the trip, under Vietnam’s Personal Data Protection Law and the',
+    privacyLink: 'privacy policy',
     submit: 'Send booking request',
     sending: 'Sending…',
     noPayNow: 'You pay nothing now. You only send a deposit after we confirm availability.',

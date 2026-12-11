@@ -9,10 +9,11 @@ export const href = (locale: Locale, path = '/'): string => {
 }
 
 /** Sections whose first path segment differs by language (vi → en). Homestay pages share theirs. */
-const SEGMENTS: Record<string, string> = { 'xe-khach': 'bus', 'gio-hang': 'cart', 'tra-cuu': 'lookup', 'cam-nang': 'guides', chang: 'stops' }
+const SEGMENTS: Record<string, string> = { 'xe-khach': 'bus', 'gio-hang': 'cart', 'tra-cuu': 'lookup', 'cam-nang': 'guides', chang: 'stops', 'chinh-sach-bao-mat': 'privacy' }
 
 export const cartPath = (locale: Locale): string => href(locale, locale === 'vi' ? '/gio-hang' : '/cart')
 export const lookupPath = (locale: Locale): string => href(locale, locale === 'vi' ? '/tra-cuu' : '/lookup')
+export const privacyPath = (locale: Locale): string => href(locale, locale === 'vi' ? '/chinh-sach-bao-mat' : '/privacy')
 
 export const busPath = (locale: Locale, id?: number | string): string =>
   href(locale, `/${locale === 'vi' ? 'xe-khach' : 'bus'}${id !== undefined ? `/${id}` : ''}`)
