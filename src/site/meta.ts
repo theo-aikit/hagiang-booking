@@ -13,8 +13,10 @@ export const absolute = (path: string): string => (/^https?:\/\//.test(path) ? p
 /**
  * Only the production deployment may be indexed. Vercel previews (VERCEL_ENV=preview/development)
  * answer robots.txt with "Disallow: /" and every page with noindex. Off Vercel (local) pages are indexable.
+ * SITE_NOINDEX=true turns indexing off on production too (test deployment on the *.vercel.app domain).
  */
-export const indexable = (): boolean => !process.env.VERCEL_ENV || process.env.VERCEL_ENV === 'production'
+export const indexable = (): boolean =>
+  process.env.SITE_NOINDEX !== 'true' && (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === 'production')
 
 export const OG_IMAGE = { url: '/og.png', width: 1200, height: 630 }
 

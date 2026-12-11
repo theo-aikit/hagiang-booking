@@ -164,6 +164,10 @@ describe('sitemap and robots (issue #41)', () => {
     expect(await sitemap()).toEqual([])
     expect(robots().rules).toEqual({ userAgent: '*', disallow: '/' })
     process.env.VERCEL_ENV = 'production'
+    process.env.SITE_NOINDEX = 'true'
+    expect(robots().rules).toEqual({ userAgent: '*', disallow: '/' })
+    expect(await sitemap()).toEqual([])
+    delete process.env.SITE_NOINDEX
     const r = robots()
     expect(r.sitemap).toMatch(/\/sitemap\.xml$/)
     expect(JSON.stringify(r.rules)).toContain('/admin')

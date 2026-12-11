@@ -9,7 +9,7 @@ Read README.md, docs/architecture.md and docs/security.md first. Record big deci
 - Public visitors never read `bookings`, `deposits`, `commission-statements`, provider `contact` or `commissionPercent`. Public booking creation goes through a custom route, not the REST collection endpoint.
 - Deposits are paid straight to the partner (partner bank fields + VietQR). The platform does not hold money. Provider `bank` is staff-only; the booking route reveals it to the guest only after staff confirm.
 - Public reads of room types / bus routes are limited to active products of active providers (`activeProductRead`).
-- Inventory rows are created by RoomTypes/BusRoutes `afterChange` hooks (rolling 180 days, `src/lib/inventory.ts`). The hourly cron (`/api/cron`, `src/lib/cron.ts`) adds missing days. A Postgres CHECK enforces `held >= 0, sold >= 0, held + sold <= total`.
+- Inventory rows are created by RoomTypes/BusRoutes `afterChange` hooks (rolling 180 days, `src/lib/inventory.ts`). The daily cron (`/api/cron`, `src/lib/cron.ts`, 00:00 Vietnam time; Vercel Hobby allows one run a day) adds missing days. A Postgres CHECK enforces `held >= 0, sold >= 0, held + sold <= total`.
 - Bus units: 1 inventory unit = 1 cabin; prices are per cabin (`personsPerCabin` says how many people fit). A round-trip line uses `fareType: round_trip`, `sku` = outbound sku, `startDay` = going date, `endDay` = return date; hold both directions.
 - Booking lines snapshot `commissionPercent` at booking time; commission statements must use the snapshot.
 - Migrations run at build (`vercel.json`), not at runtime. Preview deployments must use a separate Neon branch.

@@ -38,7 +38,7 @@ Một ứng dụng Next.js 16 duy nhất chạy trên Vercel, gồm:
 5. Nhân viên kiểm tra với đối tác, ghi `deposits`, chuyển đơn sang `deposited` (`held -= qty`, `sold += qty`).
 6. Sau chuyến đi: `completed`. Hoa hồng tính theo `commissionPercent` đã chốt trên từng dòng đơn.
 
-Đơn quá `holdExpiresAt` chưa cọc: cron chuyển `expired` và nhả `held`.
+Đơn quá `holdExpiresAt` chưa cọc: cron chuyển `expired` và nhả `held`. Với cron mỗi ngày, đơn quá hạn có thể giữ chỗ thêm tới 24 giờ; nhân viên huỷ tay nếu cần nhả sớm.
 
 ### Nhân viên xử lý đơn (Ngày 5)
 
@@ -48,7 +48,7 @@ Một ứng dụng Next.js 16 duy nhất chạy trên Vercel, gồm:
 - Giá, cọc, % hoa hồng và tổng tiền trên đơn chỉ admin sửa được.
 - Trang danh sách đơn trong admin có ô đếm đơn đang mở theo trạng thái (bấm để lọc, sắp theo hạn giữ chỗ) và cảnh báo đơn hết hạn giữ chỗ trong 3 giờ tới (`src/admin/BookingQueue.tsx`).
 - Đơn mới: gửi Telegram vào nhóm nhân viên và email "đã nhận yêu cầu" cho khách (nếu có email). Đơn sang `deposit_pending`: email nhắc khách mở trang tra cứu để xem VietQR. Gửi sau khi trả phản hồi (`after()`), lỗi gửi chỉ ghi log, không làm hỏng đơn (`src/lib/notify.ts`).
-- Cron `GET /api/cron` mỗi giờ (`vercel.json`, `src/lib/cron.ts`): hết hạn đơn chưa cọc quá `holdExpiresAt` (qua hook nên tự nhả chỗ), gia hạn cửa sổ tồn chỗ 180 ngày (chỉ thêm ngày còn thiếu), xoá `rate_limits` cũ hơn 2 ngày. Chạy lại nhiều lần không sao.
+- Cron `GET /api/cron` mỗi ngày lúc 0 giờ giờ Việt Nam (`vercel.json`: `0 17 * * *` UTC, vì gói Vercel Hobby chỉ cho chạy cron mỗi ngày một lần và chạy trễ trong khoảng một giờ; lên Pro thì đổi về `0 * * * *`) (`src/lib/cron.ts`): hết hạn đơn chưa cọc quá `holdExpiresAt` (qua hook nên tự nhả chỗ), gia hạn cửa sổ tồn chỗ 180 ngày (chỉ thêm ngày còn thiếu), xoá `rate_limits` cũ hơn 2 ngày. Chạy lại nhiều lần không sao.
 - Bảng kê hoa hồng (`src/lib/commission.ts`): nút "Tạo bảng kê" theo tháng trên danh sách `commission-statements`. Chỉ tính đơn `completed`; dòng thuộc tháng của ngày bắt đầu (`startDay`); dùng `commissionPercent` đã chốt trên dòng đơn. Bảng kê `draft` được tính lại, `sent`/`paid` giữ nguyên; nếu bảng kê đã gửi không còn khớp (đơn hoàn thành muộn) thì nút báo để lập bảng kê bổ sung. Tải CSV từng bảng kê để gửi đối tác.
 
 ```
@@ -60,7 +60,7 @@ requested → confirmed_by_staff → deposit_pending → deposited → completed
 
 - Một dòng `inventory` = một đơn vị bán được trong một ngày, khoá bởi `(sku, day)`.
 - `sku`: `room:<roomTypeId>` hoặc `bus:<routeId>:<cabin>:<outbound|return>`.
-- Hook `afterChange` của loại phòng / tuyến xe tạo sẵn 180 ngày tới và cập nhật `total`. Cron mỗi giờ thêm các ngày còn thiếu để cửa sổ luôn đủ 180 ngày.
+- Hook `afterChange` của loại phòng / tuyến xe tạo sẵn 180 ngày tới và cập nhật `total`. Cron mỗi ngày thêm các ngày còn thiếu để cửa sổ luôn đủ 180 ngày.
 - Postgres CHECK đảm bảo `held >= 0`, `sold >= 0`, `held + sold <= total`.
 - Mọi thay đổi `held`/`sold` phải nằm trong một transaction có kiểm tra `total - held - sold >= qty` (route đặt chỗ, Ngày 4).
 - `inventory` chỉ nhân viên đọc được. Trang web và `GET /api/availability/rooms` chỉ trả số chỗ còn đặt được (`total - held - sold`, 0 nếu `closed` hoặc chưa có dòng), không lộ `held`/`sold`/`total`. Số chỗ hiển thị bị chặn ở 5 ("còn 5+"), và `room-types.quantity` chỉ nhân viên đọc được, để khách không suy ra được số đã giữ và đã bán. Mỗi lần hỏi tối đa 20 loại phòng và 62 đêm, từ hôm nay tới hết cửa sổ 180 ngày (`src/lib/availability.ts`).
