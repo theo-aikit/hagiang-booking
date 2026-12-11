@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hagiang-booking",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "observability": { "enabled": true },
+  // Neon through Hyperdrive. `id` is a placeholder until the owner creates the Hyperdrive config;
+  // `localConnectionString` is used by `opennextjs-cloudflare preview` and `wrangler dev`.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "00000000000000000000000000000000",
+      "localConnectionString": "postgres://postgres:postgres@localhost:5432/hagiang"
+    }
+  ],
+  "r2_buckets": [{ "binding": "R2", "bucket_name": "hagiang-media" }],
+  // Hourly: expire unpaid holds, extend the inventory window, purge old rate limits.
+  "triggers": { "crons": ["0 * * * *"] }
+}
