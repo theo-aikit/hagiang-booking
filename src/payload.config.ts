@@ -5,7 +5,7 @@ import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import path from 'path'
 import { buildConfig } from 'payload'
 import { fileURLToPath } from 'url'
-import sharp from 'sharp'
+import { getCloudflareContext } from '@opennextjs/cloudflare'
 
 import { Users } from './collections/Users'
 import { Media } from './collections/Media'
@@ -22,10 +22,33 @@ import { Deposits } from './collections/Deposits'
 import { CommissionStatements } from './collections/CommissionStatements'
 import { Posts } from './collections/Posts'
 import { storagePlugins } from './lib/storage'
+import { workerPg } from './lib/workerPg'
 import { withApiGuard } from './lib/apiGuard'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
+
+// On Cloudflare Workers (OpenNext) the database URL comes from the Hyperdrive binding and media goes
+// to R2 through its binding. Everything that runs in Node (Payload CLI, tests, `next dev`, the build,
+// Vercel) keeps using DATABASE_URL and the S3 API (or local disk).
+const onWorkers = typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers'
+const cloudflare = onWorkers ? await getCloudflareContext({ async: true }) : undefined
+const databaseUrl = cloudflare ? cloudflare.env.HYPERDRIVE.connectionString : process.env.DATABASE_URL || ''
+
+// Payload's default logger (pino-pretty) writes through fs, which Workers do not have.
+const jsonLog =
+  (level: string, fn: (...args: unknown[]) => void) => (objOrMsg: object | string, msg?: string) =>
+    fn(JSON.stringify(typeof objOrMsg === 'string' ? { level, msg: objOrMsg } : { level, ...objOrMsg, msg: msg ?? (objOrMsg as { msg?: string }).msg }))
+const workersLogger = {
+  level: process.env.PAYLOAD_LOG_LEVEL || 'info',
+  trace: jsonLog('trace', console.debug),
+  debug: jsonLog('debug', console.debug),
+  info: jsonLog('info', console.log),
+  warn: jsonLog('warn', console.warn),
+  error: jsonLog('error', console.error),
+  fatal: jsonLog('fatal', console.error),
+  silent: () => {},
+}
 
 const fromAddress = process.env.EMAIL_FROM || 'no-reply@example.com'
 const fromName = process.env.EMAIL_FROM_NAME || 'Hà Giang Booking'
@@ -86,11 +109,19 @@ export default buildConfig({
   typescript: { outputFile: path.resolve(dirname, 'payload-types.ts') },
   db: postgresAdapter({
     // On Vercel use Neon's -pooler connection string; keep the per-instance pool small.
-    pool: { connectionString: process.env.DATABASE_URL || '', max: Number(process.env.DB_POOL_MAX || 5) },
+    // On Workers a connection cannot be shared between requests: a fresh client per checkout
+    // (src/lib/workerPg.ts); Hyperdrive does the pooling.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- @types/pg differs between Payload and us
+    pg: cloudflare ? (workerPg as any) : undefined,
+    pool: cloudflare
+      ? { connectionString: databaseUrl }
+      : { connectionString: databaseUrl, max: Number(process.env.DB_POOL_MAX || 5) },
     // Schema changes always go through migrations (pnpm migrate:create, pnpm migrate).
     // Set DB_PUSH=true only on a throwaway local DB for quick experiments.
     push: process.env.DB_PUSH === 'true',
   }),
-  sharp,
-  plugins: [...storagePlugins()],
+  // No sharp: Workers cannot run it. Image sizes come from Cloudflare Images at request time.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  logger: cloudflare ? (workersLogger as any) : undefined,
+  plugins: [...storagePlugins(cloudflare?.env.R2)],
 })
