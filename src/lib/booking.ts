@@ -35,7 +35,8 @@ export const BOOKING_LIMITS = {
 } as const
 
 /** Shown and stored with each request, so we know which wording the guest agreed to. */
-export const CONSENT_VERSION = 'nd13-2026-12-10'
+/** Bump when the consent text or the privacy policy (src/site/privacyText.ts) changes. */
+export const CONSENT_VERSION = 'pdpl91-2026-12-11'
 
 /** Unpaid requests hold their units this long; the Day 5 cron expires them. */
 export const HOLD_HOURS = 24

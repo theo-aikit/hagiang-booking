@@ -22,6 +22,7 @@ import { Deposits } from './collections/Deposits'
 import { CommissionStatements } from './collections/CommissionStatements'
 import { Posts } from './collections/Posts'
 import { storagePlugins } from './lib/storage'
+import { withApiGuard } from './lib/apiGuard'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -50,6 +51,8 @@ export default buildConfig({
     user: Users.slug,
     importMap: { baseDir: path.resolve(dirname) },
     meta: { titleSuffix: ' · Hà Giang Booking' },
+    // Not Gravatar: it would send a hash of every staff email to a third party (and the CSP blocks it).
+    avatar: 'default',
   },
   collections: [
     Bookings,
@@ -66,7 +69,10 @@ export default buildConfig({
     Media,
     Users,
     RateLimits,
-  ],
+  ].map(withApiGuard),
+  // Nothing uses GraphQL (the admin panel and the site use REST and the Local API), so it is off:
+  // one less public surface to rate limit and test (issue #2).
+  graphQL: { disable: true },
   localization: {
     locales: [
       { label: 'Tiếng Việt', code: 'vi' },

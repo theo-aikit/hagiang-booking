@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next'
 import { getPayloadClient } from '@/lib/payload'
 import { publicBusRoutes } from '@/lib/busAvailability'
-import { busPath, guidePath, href, stopPath } from '@/site/i18n'
+import { busPath, guidePath, href, privacyPath, stopPath } from '@/site/i18n'
 import { getLoopAreas } from '@/site/data'
 import { absolute, indexable } from '@/site/meta'
 
@@ -50,6 +50,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...pair(href('vi'), href('en'), { changeFrequency: 'daily', priority: 1 }),
     ...pair(busPath('vi'), busPath('en'), { changeFrequency: 'daily', priority: 0.8 }),
     ...pair(guidePath('vi'), guidePath('en'), { changeFrequency: 'weekly', priority: 0.7 }),
+    ...pair(privacyPath('vi'), privacyPath('en'), { changeFrequency: 'yearly', priority: 0.2 }),
     ...areas.flatMap((a) => pair(stopPath('vi', a.code), stopPath('en', a.code), { changeFrequency: 'weekly', priority: 0.7 })),
     ...homestays.docs.flatMap((p) =>
       pair(href('vi', `/homestay/${p.slug}`), href('en', `/homestay/${p.slug}`), { lastModified: p.updatedAt, changeFrequency: 'weekly', priority: 0.9 }),

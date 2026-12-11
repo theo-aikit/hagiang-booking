@@ -393,7 +393,7 @@ export const Bookings: CollectionConfig = {
       admin: {
         readOnly: true,
         date: { pickerAppearance: 'dayAndTime' },
-        description: 'Lúc khách đồng ý cho xử lý dữ liệu cá nhân (Nghị định 13/2023)',
+        description: 'Lúc khách đồng ý cho xử lý dữ liệu cá nhân (Luật Bảo vệ dữ liệu cá nhân 91/2025)',
       },
     },
     { name: 'consentVersion', type: 'text', admin: { readOnly: true, description: 'Phiên bản lời đồng ý khách đã thấy' } },

@@ -10,6 +10,15 @@ export const LIMITS = {
   bookIp: { name: 'book:ip', max: 10, windowSeconds: 3600 },
   lookupIp: { name: 'lookup:ip', max: 20, windowSeconds: 900 },
   lookupCode: { name: 'lookup:code', max: 10, windowSeconds: 3600 },
+  // Staff auth (issue #2). Login lockout is off (maxLoginAttempts: 0), so this is the brake on
+  // password guessing. Keyed on IP only: a per-email limit would let anyone lock a staff member out.
+  loginIp: { name: 'login:ip', max: 10, windowSeconds: 60 },
+  forgotPasswordIp: { name: 'forgot:ip', max: 5, windowSeconds: 3600 },
+  resetPasswordIp: { name: 'reset:ip', max: 10, windowSeconds: 3600 },
+  // Anonymous REST/GraphQL reads of collections (the site itself reads through the Local API).
+  publicApiIp: { name: 'api:ip', max: 300, windowSeconds: 300 },
+  // GET /api/availability/*
+  availabilityIp: { name: 'avail:ip', max: 120, windowSeconds: 300 },
 } satisfies Record<string, Limit>
 
 const hashKey = (limit: Limit, value: string) =>

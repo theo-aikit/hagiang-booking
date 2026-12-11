@@ -19,9 +19,26 @@ Một số lỗ hổng chỉ gỡ được bằng `pnpm.overrides` trong `packag
 ## Đăng nhập
 
 - Đã tắt khoá tài khoản sau nhiều lần sai (`maxLoginAttempts: 0`): mặc định của Payload cho phép bất kỳ ai khoá nhân viên ra khỏi `/admin` và dò email nào tồn tại.
-- Bù lại: mật khẩu mạnh, và **trước khi ra mắt phải có rate limit** cho `POST /api/users/login` (Vercel Firewall hoặc Cloudflare WAF, ví dụ 10 lần/phút/IP).
-- Quên mật khẩu gửi email qua Resend (Ngày 5). Link đặt lại lấy từ `NEXT_PUBLIC_SITE_URL`, không từ header của request (chống Host header poisoning). Không đặt `serverURL` của Payload vì nó bật danh sách origin CSRF cứng, làm hỏng admin trên domain `*.vercel.app` hoặc `www`. Biết trước: thời gian phản hồi có thể lộ email nhân viên có tồn tại hay không, và chưa có rate limit: thêm `/api/users/forgot-password` vào rate limit ở edge trước khi ra mắt.
+- Bù lại: mật khẩu mạnh và rate limit theo IP trong app (`src/lib/apiGuard.ts`, hook `beforeOperation` của mọi collection, chỉ áp cho REST): đăng nhập 10 lần/phút, quên mật khẩu 5 lần/giờ, đặt lại mật khẩu 10 lần/giờ. Chỉ tính theo IP, không theo email, để không ai khoá được nhân viên. Bộ đếm ở bảng `rate_limits`, ghi ngoài transaction của request nên lần bị từ chối vẫn được tính. Nên thêm luật ở edge (Vercel Firewall) khi lên Pro để chặn trước khi tới DB.
+- Quên mật khẩu gửi email qua Resend (Ngày 5). Link đặt lại lấy từ `NEXT_PUBLIC_SITE_URL`, không từ header của request (chống Host header poisoning). Không đặt `serverURL` của Payload vì nó bật danh sách origin CSRF cứng, làm hỏng admin trên domain `*.vercel.app` hoặc `www`. Biết trước: thời gian phản hồi có thể lộ email nhân viên có tồn tại hay không (đã giới hạn 5 lần/giờ mỗi IP).
+- Ảnh đại diện trong admin là ảnh mặc định, không dùng Gravatar (Gravatar gửi mã băm email nhân viên ra ngoài).
 - DB trống thì tài khoản đầu tiên tạo ở `/admin` thành admin: luôn bật Vercel Deployment Protection cho bản Preview, và tạo admin ngay sau lần deploy production đầu tiên.
+
+## API HTTP (issue #2)
+
+- GraphQL tắt hẳn (`graphQL.disable`): admin và site không dùng, bớt một bề mặt phải test.
+- Đọc REST không đăng nhập: 300 yêu cầu/5 phút mỗi IP; `limit` tối đa 50, `pagination=false` bị bỏ qua, `depth` tối đa 2. Nhân viên đã đăng nhập không bị giới hạn này. Local API (site dùng) không bị ảnh hưởng.
+- `GET /api/availability/*`: 120 yêu cầu/5 phút mỗi IP.
+- Test: `tests/int/launch.int.spec.ts` gọi thẳng handler REST của Payload.
+
+## Header bảo mật (issue #9)
+
+`next.config.ts` gửi cho mọi đường dẫn: CSP, HSTS (2 năm), `X-Content-Type-Options`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`. CSP tĩnh (để trang vẫn render tĩnh) nên `script-src` có `'unsafe-inline'` cho script khởi động của Next; vẫn chặn script, khung, form và kết nối tới origin khác, plugin, `<base>`, và việc site bị nhúng vào trang khác. Bên thứ ba duy nhất là Turnstile; ảnh R2 lấy origin từ `R2_PUBLIC_URL` lúc build. E2E (`tests/e2e`) fail nếu site hoặc admin báo vi phạm CSP. Thêm dịch vụ ngoài (bản đồ, analytics, chat) thì phải thêm origin vào CSP.
+
+## Dữ liệu khách (issue #9)
+
+- Chính sách quyền riêng tư: `/chinh-sach-bao-mat` và `/en/privacy` (`src/site/privacyText.ts`), theo Luật 91/2025/QH15 và Nghị định 356/2025/NĐ-CP. Ô đồng ý ở giỏ hàng dẫn tới trang này; `CONSENT_VERSION` lưu trên đơn. Tên đơn vị vận hành và liên hệ lấy từ `NEXT_PUBLIC_OPERATOR_NAME`, `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_CONTACT_PHONE`. Bản nháp: cần luật sư xem trước khi ra mắt.
+- Ẩn danh sau thời hạn lưu: cron hằng ngày, xem [quyết định 0005](decisions/0005-thoi-han-luu-du-lieu-khach.md).
 
 ## Review bảo mật
 
@@ -66,4 +83,4 @@ PR chạm vào một trong các phần sau cần thêm **một lượt review b�
 
 | Khi | Việc |
 | --- | --- |
-| Ra mắt | Đặt `NEXT_PUBLIC_SITE_URL` riêng cho từng môi trường Vercel (Production và Preview), vì link trong email và Telegram lấy từ đó. Đặt `CRON_SECRET`, `RESEND_API_KEY` (xác minh domain gửi), `TELEGRAM_*`; cron đang chạy mỗi ngày (gói Hobby); khi có khách thật thì lên Pro và đổi lịch về mỗi giờ. Gói Hobby chỉ dành cho dùng phi thương mại. Bản thử trên domain `*.vercel.app`: đặt `SITE_NOINDEX=true` để Google không lập chỉ mục. Tạo Turnstile site key + secret (bắt buộc ở production); liên kết chính sách quyền riêng tư từ ô đồng ý ở giỏ hàng; rate limit `/api/users/login` và toàn bộ `/api/*` ở edge; giới hạn `limit` của REST API; security headers và CSP trong `next.config.ts` (đã tắt `X-Powered-By`; GraphQL playground đã tắt sẵn ở production); chính sách quyền riêng tư theo Nghị định 13/2023/NĐ-CP; xoá hoặc ẩn danh dữ liệu khách sau thời hạn lưu |
+| Ra mắt | Đặt `NEXT_PUBLIC_SITE_URL` riêng cho từng môi trường Vercel (Production và Preview), vì link trong email và Telegram lấy từ đó. Đặt `CRON_SECRET`, `RESEND_API_KEY` (xác minh domain gửi), `TELEGRAM_*`; cron đang chạy mỗi ngày (gói Hobby); khi có khách thật thì lên Pro và đổi lịch về mỗi giờ. Gói Hobby chỉ dành cho dùng phi thương mại. Bản thử trên domain `*.vercel.app`: đặt `SITE_NOINDEX=true` để Google không lập chỉ mục. Tạo Turnstile site key + secret (bắt buộc ở production). Đặt `NEXT_PUBLIC_OPERATOR_NAME`, `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_CONTACT_PHONE` cho trang quyền riêng tư; nhờ luật sư xem chính sách và thời hạn lưu. Khi lên Pro: thêm luật rate limit ở Vercel Firewall cho `/api/users/login` và `/api/*` |

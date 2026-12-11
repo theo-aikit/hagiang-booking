@@ -79,7 +79,8 @@
     ],
     "overrides": {
       "dompurify": "^3.5.0",
-      "happy-dom": "^21.0.4"
+      "happy-dom": "^21.0.4",
+      "@esbuild-kit/core-utils>esbuild": "^0.25.0"
     }
   },
   "packageManager": "pnpm@10.28.0"
