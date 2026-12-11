@@ -13,4 +13,4 @@ Cron hằng ngày (`src/lib/retention.ts`) ẩn danh đơn đã kết thúc (`co
 Ẩn danh = tên và số điện thoại thành `[đã ẩn danh]` (trường bắt buộc vẫn hợp lệ khi nhân viên lưu lại đơn), xoá email, Zalo, ghi chú của khách, ghi chú nhân viên (chỉ giữ dòng đổi trạng thái do hệ thống ghi, nhận theo đúng nhãn trạng thái) và nội dung chuyển khoản của khoản cọc. Giữ mã đơn, dòng đơn, số tiền, % hoa hồng đã chốt. Không xoá hẳn đơn vì bảng kê hoa hồng tham chiếu tới đơn.
 
 ## Hệ quả
-Số ngày nằm trong `RETENTION_DAYS` và được in ra trang chính sách quyền riêng tư; đổi số thì trang đổi theo, và phải tăng `CONSENT_VERSION`. Đơn ẩn danh không tra cứu được nữa (không còn số điện thoại). Thời hạn là đề xuất, cần luật sư xem cùng chính sách quyền riêng tư trước khi ra mắt.
+Số ngày nằm trong `RETENTION_DAYS` và được in ra trang chính sách quyền riêng tư; đổi số thì trang đổi theo, và phải tăng `CONSENT_VERSION`. Đơn ẩn danh không tra cứu được nữa (không còn số điện thoại). Chủ dự án đã đồng ý các thời hạn này (2026-12-11). Chính sách quyền riêng tư vẫn là bản nháp, cần luật sư xem trước khi ra mắt (#46).
