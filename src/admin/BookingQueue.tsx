@@ -30,7 +30,7 @@ export async function BookingQueue() {
       ],
     },
   })
-  // Past their hold but not yet expired (the cron runs hourly).
+  // Past their hold but not yet expired (the cron runs once a day at 00:00 Vietnam time).
   const overdue = await payload.count({
     collection: 'bookings',
     overrideAccess: true,
@@ -57,7 +57,7 @@ export async function BookingQueue() {
       )}
       {overdue.totalDocs > 0 && (
         <p role="status" style={{ alignSelf: 'center', margin: 0, fontWeight: 700, color: 'var(--theme-error-500)' }}>
-          {overdue.totalDocs} đơn đã quá hạn giữ chỗ, sẽ tự hết hạn trong giờ tới
+          {overdue.totalDocs} đơn đã quá hạn giữ chỗ, sẽ tự hết hạn lúc 0 giờ (hoặc huỷ tay để nhả chỗ ngay)
         </p>
       )}
     </nav>
