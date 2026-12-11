@@ -13,6 +13,8 @@ const AUTH_LIMITS: Partial<Record<string, Limit>> = {
 }
 const READS = new Set(['read', 'readDistinct', 'count'])
 
+const GUARDED = 'apiGuardDone'
+
 const tooMany = () => new APIError('Too many requests. Try again later.', 429, undefined, true)
 
 /**
@@ -24,8 +26,15 @@ const tooMany = () => new APIError('Too many requests. Try again later.', 429, u
  * Staff requests (logged in) keep the admin panel's own paging.
  * Counters live in Postgres outside the request transaction, so a refused call still counts.
  */
-export const guardHttpApi: CollectionBeforeOperationHook = async ({ args, operation, req }) => {
+export const guardHttpApi: CollectionBeforeOperationHook = async ({ args, operation, overrideAccess, req }) => {
   if (req.payloadAPI === 'local') return args
+  // Payload's internal calls with full access (the JWT strategy loading the logged-in user, hooks
+  // using the Local API with this req) are not what the client asked for.
+  if (overrideAccess) return args
+  // Payload's own nested reads (relationship population, hooks calling the Local API with this
+  // req) keep payloadAPI 'REST'. Only the request's first operation is charged and capped.
+  if (req.context[GUARDED]) return args
+  req.context[GUARDED] = true
   const ip = clientIp(req.headers)
 
   const authLimit = AUTH_LIMITS[operation]

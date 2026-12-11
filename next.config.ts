@@ -17,6 +17,8 @@ const originOf = (url?: string) => {
 }
 // Media on R2 is served from its public URL; without R2 it comes from /api/media/file on this site.
 const mediaOrigin = originOf(process.env.R2_PUBLIC_URL)
+// Vercel's toolbar and comments on Preview deployments only.
+const vercelLive = process.env.VERCEL_ENV === 'preview' ? ' https://vercel.live' : ''
 
 /**
  * Content Security Policy (issue #9). Static, so pages stay statically renderable: Next's inline
@@ -26,12 +28,12 @@ const mediaOrigin = originOf(process.env.R2_PUBLIC_URL)
  */
 const csp = [
   `default-src 'self'`,
-  `script-src 'self' 'unsafe-inline'${isDev ? ` 'unsafe-eval'` : ''} ${TURNSTILE}`,
+  `script-src 'self' 'unsafe-inline'${isDev ? ` 'unsafe-eval'` : ''} ${TURNSTILE}${vercelLive}`,
   `style-src 'self' 'unsafe-inline'`,
-  `img-src 'self' data: blob:${mediaOrigin ? ` ${mediaOrigin}` : ''}`,
+  `img-src 'self' data: blob:${mediaOrigin ? ` ${mediaOrigin}` : ''}${vercelLive}`,
   `font-src 'self' data:`,
-  `connect-src 'self' ${TURNSTILE}${isDev ? ' ws:' : ''}`,
-  `frame-src 'self' ${TURNSTILE}`,
+  `connect-src 'self' ${TURNSTILE}${vercelLive}${isDev ? ' ws:' : ''}`,
+  `frame-src 'self' ${TURNSTILE}${vercelLive}`,
   `worker-src 'self' blob:`,
   `object-src 'none'`,
   `base-uri 'self'`,

@@ -34,8 +34,8 @@ export const privacyText = (locale: Locale): { title: string; intro: string; upd
           title: 'Data we collect',
           items: [
             'When you send a booking request: your name, phone number, Zalo or WhatsApp (optional), email (optional), number of guests, the stays and bus trips you chose, and any note you write.',
-            'Consent record: when you agreed to this policy and which version.',
-            'Technical data: your IP address is used to limit abuse (too many requests). We store only a one-way hash of it, deleted after 2 days.',
+            'Consent record: when you agreed to this policy and which version of it.',
+            'Technical data: your IP address is used to limit abuse (too many requests). Our own database stores only a one-way hash of it, deleted after 2 days; our hosting providers (Vercel, Cloudflare) may keep IP addresses in their technical logs for a short time under their own policies.',
             'Your cart is kept in your own browser (localStorage), not on our servers, until you send it.',
             'We do not use advertising or analytics cookies. Staff who log in to the admin get a session cookie.',
           ],
@@ -63,7 +63,7 @@ export const privacyText = (locale: Locale): { title: string; intro: string; upd
           items: [
             `Requests that expired or were cancelled without a deposit: your contact details are anonymised ${RETENTION_DAYS.unpaid} days after the last day of the trip.`,
             `Bookings with a deposit or a completed trip: ${months(RETENTION_DAYS.paid)} months after the last day of the trip, to handle refunds and disputes.`,
-            'After that we keep only what accounting needs (booking code, services, amounts), without your name, phone, email or notes.',
+            'After that we keep only what accounting needs (booking code, services, amounts), without your name, phone, email or notes. Copies in database backups and in sent emails at our email provider are deleted on their own schedule.',
           ],
         },
         {
@@ -86,7 +86,7 @@ export const privacyText = (locale: Locale): { title: string; intro: string; upd
         },
         {
           title: 'Changes',
-          paragraphs: ['If we change this policy we update the date above. Bookings keep the version you agreed to.'],
+          paragraphs: ['If we change this policy we update the date above. Each booking records which version you agreed to.'],
         },
       ],
     }
@@ -102,7 +102,7 @@ export const privacyText = (locale: Locale): { title: string; intro: string; upd
         items: [
           'Khi bạn gửi yêu cầu đặt chỗ: họ tên, số điện thoại, Zalo (không bắt buộc), email (không bắt buộc), số khách, homestay và chuyến xe bạn chọn, ghi chú bạn viết.',
           'Bằng chứng đồng ý: thời điểm bạn đồng ý với chính sách này và phiên bản.',
-          'Dữ liệu kỹ thuật: địa chỉ IP dùng để chặn lạm dụng (gửi quá nhiều yêu cầu). Chúng tôi chỉ lưu mã băm một chiều của IP và xoá sau 2 ngày.',
+          'Dữ liệu kỹ thuật: địa chỉ IP dùng để chặn lạm dụng (gửi quá nhiều yêu cầu). Cơ sở dữ liệu của chúng tôi chỉ lưu mã băm một chiều của IP và xoá sau 2 ngày; nhà cung cấp hạ tầng (Vercel, Cloudflare) có thể giữ IP trong log kỹ thuật một thời gian ngắn theo chính sách của họ.',
           'Giỏ hàng nằm trong trình duyệt của bạn (localStorage), không lưu trên máy chủ cho tới khi bạn gửi.',
           'Chúng tôi không dùng cookie quảng cáo hay thống kê. Nhân viên đăng nhập trang quản trị có cookie phiên đăng nhập.',
         ],
@@ -130,7 +130,7 @@ export const privacyText = (locale: Locale): { title: string; intro: string; upd
         items: [
           `Đơn hết hạn hoặc huỷ khi chưa cọc: thông tin liên hệ được ẩn danh sau ${RETENTION_DAYS.unpaid} ngày kể từ ngày cuối của chuyến đi.`,
           `Đơn đã cọc hoặc đã hoàn thành: ${months(RETENTION_DAYS.paid)} tháng kể từ ngày cuối của chuyến đi, để xử lý hoàn cọc và khiếu nại.`,
-          'Sau đó chúng tôi chỉ giữ phần cần cho kế toán (mã đơn, dịch vụ, số tiền), không còn tên, số điện thoại, email hay ghi chú.',
+          'Sau đó chúng tôi chỉ giữ phần cần cho kế toán (mã đơn, dịch vụ, số tiền), không còn tên, số điện thoại, email hay ghi chú. Bản sao trong bản sao lưu cơ sở dữ liệu và email đã gửi ở nhà cung cấp email được xoá theo chu kỳ của họ.',
         ],
       },
       {
@@ -153,7 +153,7 @@ export const privacyText = (locale: Locale): { title: string; intro: string; upd
       },
       {
         title: 'Thay đổi chính sách',
-        paragraphs: ['Khi thay đổi chính sách, chúng tôi cập nhật ngày ở trên. Mỗi đơn giữ phiên bản bạn đã đồng ý.'],
+        paragraphs: ['Khi thay đổi chính sách, chúng tôi cập nhật ngày ở trên. Mỗi đơn ghi lại phiên bản chính sách bạn đã đồng ý.'],
       },
     ],
   }

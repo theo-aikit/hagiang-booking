@@ -50,18 +50,43 @@ export const hit = async (payload: Payload, limit: Limit, value: string, now = n
  * IPv6 addresses are keyed on their /64, since one client usually owns a whole /64.
  */
 export const clientIp = (headers: Headers): string => {
+  // x-real-ip first: Vercel overwrites it with the connecting client's address.
   const raw =
     (process.env.TRUST_CF_CONNECTING_IP === 'true' ? headers.get('cf-connecting-ip') : null) ||
-    headers.get('x-vercel-forwarded-for')?.split(',')[0] ||
     headers.get('x-real-ip') ||
+    headers.get('x-vercel-forwarded-for')?.split(',')[0] ||
     headers.get('x-forwarded-for')?.split(',')[0] ||
     ''
   const ip = raw.trim().toLowerCase()
   if (!ip) return 'unknown'
-  if (ip.includes(':')) {
-    const [head] = ip.split('::')
-    const parts = head.split(':').filter(Boolean)
-    return `${parts.slice(0, 4).join(':')}::/64`
+  if (!ip.includes(':')) return ip
+  const v6 = expandIpv6(ip)
+  if (!v6) return ip
+  // IPv4-mapped (::ffff:a.b.c.d) is really an IPv4 client.
+  if (v6.slice(0, 5).every((g) => g === 0) && v6[5] === 0xffff) return `${v6[6] >> 8}.${v6[6] & 255}.${v6[7] >> 8}.${v6[7] & 255}`
+  return `${v6
+    .slice(0, 4)
+    .map((g) => g.toString(16))
+    .join(':')}::/64`
+}
+
+/** Eight 16-bit groups of an IPv6 address (with "::" and an embedded IPv4 tail), or null if invalid. */
+export const expandIpv6 = (ip: string): number[] | null => {
+  let s = ip.replace(/^\[|\]$/g, '').split('%')[0]
+  const v4 = s.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/)
+  if (v4) {
+    const b = v4.slice(1).map(Number)
+    if (b.some((x) => x > 255)) return null
+    s = `${s.slice(0, v4.index)}${((b[0] << 8) | b[1]).toString(16)}:${((b[2] << 8) | b[3]).toString(16)}`
   }
-  return ip
+  const halves = s.split('::')
+  if (halves.length > 2) return null
+  const part = (x: string) => (x ? x.split(':') : [])
+  const head = part(halves[0])
+  const tail = halves.length === 2 ? part(halves[1]) : []
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0
+  if (fill < 0 || (halves.length === 1 && head.length !== 8)) return null
+  const groups = [...head, ...Array(fill).fill('0'), ...tail]
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null
+  return groups.map((g) => parseInt(g, 16))
 }

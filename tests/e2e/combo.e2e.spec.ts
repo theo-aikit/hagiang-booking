@@ -20,6 +20,8 @@ type Fixtures = { routeId: number; homestays: { slug: string; name: string }[] }
 let fx: Fixtures
 let staff: APIRequestContext
 
+// A different day each run, so repeated local runs on the same DB do not sell out the seeded cabins.
+const runDay = (base: number) => addDays(todayVN(), base + Math.floor(Math.random() * 60))
 const phone = () => `09${String(Date.now()).slice(-8)}`
 
 test.beforeAll(async () => {
@@ -102,7 +104,7 @@ const sendCart = async (page: Page, guestPhone: string) => {
 
 test('combo: round-trip bus + 3 nights in 2 homestays, staff confirm, VietQR, deposit sells the units', async ({ page }) => {
   test.setTimeout(180_000)
-  const out = addDays(todayVN(), 30)
+  const out = runDay(20)
   const back = addDays(out, 4)
   const [a, b] = fx.homestays
   const add = /Thêm vào giỏ|Add to cart/
@@ -157,7 +159,7 @@ test('combo: round-trip bus + 3 nights in 2 homestays, staff confirm, VietQR, de
 test('an unpaid request expires through the cron and releases its units', async ({ page }) => {
   test.setTimeout(120_000)
   const [a] = fx.homestays
-  const day = addDays(todayVN(), 40)
+  const day = runDay(90)
   await addFirst(page, `/homestay/${a.slug}?checkIn=${day}&checkOut=${addDays(day, 1)}`, /Thêm vào giỏ|Add to cart/)
   const code = await sendCart(page, phone())
   const booking = await bookingByCode(code)

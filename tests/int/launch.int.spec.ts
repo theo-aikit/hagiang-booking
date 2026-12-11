@@ -12,7 +12,7 @@ import { createBooking } from '@/lib/booking'
 import { addDays, todayVN } from '@/lib/days'
 import { txFor } from '@/lib/holds'
 import { LIMITS } from '@/lib/rateLimit'
-import { ANONYMISED, RETENTION_DAYS, anonymiseExpiredGuestData } from '@/lib/retention'
+import { ANONYMISED, RETENTION_DAYS, STATUS_NOTE, anonymiseExpiredGuestData } from '@/lib/retention'
 
 const TAG = `launch-${Date.now()}`
 const NAME = `Khách ${TAG}`
@@ -98,16 +98,41 @@ describe('HTTP API guard (issue #2)', () => {
     expect(typeof ((await one.json()) as { provider?: unknown }).provider).toBe('number')
   })
 
-  it('rate limits anonymous reads per IP', async () => {
-    const ip = freshIp()
-    const tx = await txFor(payload)
-    // Fast-forward the counter instead of making 300 calls.
+  // Fast-forward an IP's counter instead of making hundreds of calls.
+  const preload = async (ip: string, count: number) => {
     const { createHash } = await import('node:crypto')
     const key = `${LIMITS.publicApiIp.name}:${createHash('sha256').update(`${process.env.PAYLOAD_SECRET ?? ''}:${LIMITS.publicApiIp.name}:${ip}`).digest('hex')}`
     const windowStart = new Date(Math.floor(Date.now() / 1000 / LIMITS.publicApiIp.windowSeconds) * LIMITS.publicApiIp.windowSeconds * 1000)
-    await tx.execute(sql`INSERT INTO "rate_limits" ("key", "window_start", "count") VALUES (${key}, ${windowStart.toISOString()}, ${LIMITS.publicApiIp.max})`)
+    await (await txFor(payload)).execute(sql`INSERT INTO "rate_limits" ("key", "window_start", "count") VALUES (${key}, ${windowStart.toISOString()}, ${count})`)
+  }
+
+  it('rate limits anonymous reads per IP', async () => {
+    const ip = freshIp()
+    await preload(ip, LIMITS.publicApiIp.max)
     expect((await rest('GET', 'destinations?limit=1', ip)).status).toBe(429)
     expect((await rest('GET', 'destinations?limit=1', freshIp())).status).toBe(200)
+  })
+
+  it('charges one hit per request, not one per populated relationship', async () => {
+    const ip = freshIp()
+    await preload(ip, LIMITS.publicApiIp.max - 1)
+    const res = await rest('GET', `room-types?depth=2&where[id][equals]=${roomId}`, ip)
+    expect(res.status).toBe(200)
+    const doc = ((await res.json()) as { docs: { provider: { destination: unknown } }[] }).docs[0]
+    expect(typeof doc.provider).toBe('object')
+    expect(typeof doc.provider.destination).toBe('object')
+    expect((await rest('GET', 'destinations?limit=1', ip)).status).toBe(429)
+  })
+
+  it('keys IPv6 clients on their /64 and IPv4-mapped addresses on the IPv4', async () => {
+    const { clientIp } = await import('@/lib/rateLimit')
+    const ipOf = (v: string) => clientIp(new Headers({ 'x-real-ip': v }))
+    expect(ipOf('2001:db8:1:2:3:4:5:6')).toBe('2001:db8:1:2::/64')
+    expect(ipOf('2001::1:0:0:0:1')).not.toBe(ipOf('2001::2:0:0:0:1'))
+    expect(ipOf('::ffff:203.0.113.9')).toBe('203.0.113.9')
+    expect(ipOf('203.0.113.9')).toBe('203.0.113.9')
+    // x-real-ip (set by Vercel) wins over x-vercel-forwarded-for.
+    expect(clientIp(new Headers({ 'x-real-ip': '203.0.113.1', 'x-vercel-forwarded-for': '198.51.100.1' }))).toBe('203.0.113.1')
   })
 
   it('GraphQL is turned off', async () => {
@@ -144,38 +169,54 @@ describe('guest data retention (issue #9)', () => {
     const completed = await book(6)
     const completed2 = await book(7)
     const open = await book(8)
+    const stuckDeposited = await book(9)
     await payload.update({ collection: 'bookings', id: expired.id, data: { status: 'expired' } })
-    for (const id of [completed.id, completed2.id]) {
+    for (const id of [completed.id, completed2.id, stuckDeposited.id]) {
       for (const status of ['confirmed_by_staff', 'deposit_pending', 'deposited', 'completed'] as const) {
+        if (id === stuckDeposited.id && status === 'completed') continue
         await payload.update({ collection: 'bookings', id, data: { status } })
       }
     }
     await payload.update({ collection: 'bookings', id: completed.id, data: { addNote: 'Khách tên Lan, gọi 0912345678' } })
+    // A free-text note shaped like a status change must not survive either.
+    await payload.update({ collection: 'bookings', id: completed.id, data: { addNote: 'Chờ cọc → Đã cọc (Lan 0912345678)' } })
+    const ids = [expired.id, completed.id, completed2.id, open.id, stuckDeposited.id]
 
     // Pretend time has passed: run as of a day well after each retention period for the trip day.
     const unpaidCutoff = addDays(addDays(today, 6), RETENTION_DAYS.unpaid + 1)
-    expect(await anonymiseExpiredGuestData(payload, unpaidCutoff)).toBeGreaterThanOrEqual(1)
+    expect(await anonymiseExpiredGuestData(payload, unpaidCutoff, ids)).toBe(1)
     const e = await payload.findByID({ collection: 'bookings', id: expired.id })
-    expect([e.customerName, e.phone, e.email, e.zalo, e.customerNote]).toEqual([ANONYMISED, '', null, null, null])
+    expect([e.customerName, e.phone, e.email, e.zalo, e.customerNote]).toEqual([ANONYMISED, ANONYMISED, null, null, null])
     expect(e.code).toBe(expired.code)
     expect(e.total).toBe(expired.total)
     // Completed bookings are kept longer.
     expect((await payload.findByID({ collection: 'bookings', id: completed.id })).customerName).toBe(NAME)
 
-    const paidCutoff = addDays(addDays(today, 8), RETENTION_DAYS.paid + 1)
-    await anonymiseExpiredGuestData(payload, paidCutoff)
+    const paidCutoff = addDays(addDays(today, 10), RETENTION_DAYS.paid + 1)
+    expect(await anonymiseExpiredGuestData(payload, paidCutoff, ids)).toBe(3)
     const c = await payload.findByID({ collection: 'bookings', id: completed.id })
     expect(c.customerName).toBe(ANONYMISED)
     const notes = (c.staffLog ?? []).map((l) => l.note)
     expect(notes).toContain(ANONYMISED)
-    expect(notes.join('\n')).not.toMatch(/0912345678/)
-    expect(notes.some((n) => /Đã cọc → Hoàn thành \(/.test(n))).toBe(true)
+    expect(notes.join('\n')).not.toMatch(/0912345678|Lan/)
+    expect(notes.some((n) => /^Đã cọc → Hoàn thành \(/.test(n))).toBe(true)
     expect((await payload.findByID({ collection: 'bookings', id: completed2.id })).customerName).toBe(ANONYMISED)
+    // Deposited but never closed by staff: anonymised once the paid period after the trip is over.
+    expect((await payload.findByID({ collection: 'bookings', id: stuckDeposited.id })).customerName).toBe(ANONYMISED)
     // Bookings still open are never touched, however old.
     expect((await payload.findByID({ collection: 'bookings', id: open.id })).customerName).toBe(NAME)
+    // Staff can still save an anonymised booking (required fields still validate).
+    await payload.update({ collection: 'bookings', id: c.id, data: { addNote: 'kế toán sửa' } })
 
     // Idempotent.
-    const before = await anonymiseExpiredGuestData(payload, paidCutoff)
-    expect(before).toBe(0)
+    expect(await anonymiseExpiredGuestData(payload, paidCutoff, ids)).toBe(0)
+  })
+
+  it('keeps status-change log lines only when built from real status labels', () => {
+    const re = new RegExp(STATUS_NOTE)
+    expect(re.test('Chờ cọc → Đã cọc (staff@example.com)')).toBe(true)
+    expect(re.test('Mới gửi yêu cầu → Hết hạn giữ chỗ (Cron hết hạn giữ chỗ)')).toBe(true)
+    expect(re.test('Chờ cọc → Đã cọc (Lan 0912) (staff@example.com)')).toBe(false)
+    expect(re.test('Gọi Lan → hẹn lại (staff@example.com)')).toBe(false)
   })
 })
