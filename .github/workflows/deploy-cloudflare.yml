@@ -1,0 +1,135 @@
+name: Deploy Cloudflare
+
+# Staging on *.workers.dev (Neon Preview branch). Production deploys are added at cutover (#58).
+# Runs on: push to main, a PR labelled `deploy-staging` (same-repo branches only), or by hand.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [labeled, synchronize]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-cloudflare-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    name: deploy-staging
+    if: >-
+      github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'deploy-staging') &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+      NEXT_TELEMETRY_DISABLED: '1'
+      WORKER: hagiang-booking-staging
+      HYPERDRIVE_NAME: hagiang-staging
+      R2_BUCKET: hagiang-media-staging
+    steps:
+      - name: Required secrets are set
+        id: req
+        env:
+          NEON_PREVIEW_URL: ${{ secrets.NEON_PREVIEW_URL }}
+          STAGING_PAYLOAD_SECRET: ${{ secrets.STAGING_PAYLOAD_SECRET }}
+          STAGING_CRON_SECRET: ${{ secrets.STAGING_CRON_SECRET }}
+        run: |
+          missing=0
+          for k in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID NEON_PREVIEW_URL STAGING_PAYLOAD_SECRET STAGING_CRON_SECRET; do
+            if [ -z "${!k}" ]; then echo "::error::GitHub secret $k is not set"; missing=1; fi
+          done
+          if [ $missing = 1 ] && [ "${{ github.event_name }}" = push ]; then
+            echo "::warning::Cloudflare staging not configured yet (issue #54): deploy skipped"
+            echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+          exit $missing
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: steps.req.outputs.ok == 'true'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        if: steps.req.outputs.ok == 'true'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: steps.req.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        if: steps.req.outputs.ok == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Staging URL
+        if: steps.req.outputs.ok == 'true'
+        id: url
+        run: |
+          sub=$(curl -sf -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          if [ -z "$sub" ] || [ "$sub" = null ]; then echo "::error::No workers.dev subdomain: open Workers & Pages once in the Cloudflare dashboard"; exit 1; fi
+          echo "url=https://$WORKER.$sub.workers.dev" >> "$GITHUB_OUTPUT"
+
+      - name: Hyperdrive (create once) and R2 bucket (create once)
+        if: steps.req.outputs.ok == 'true'
+        env:
+          NEON_PREVIEW_URL: ${{ secrets.NEON_PREVIEW_URL }}
+        run: |
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          id=$(curl -sf -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/hyperdrive/configs" \
+            | jq -r --arg n "$HYPERDRIVE_NAME" '.result[] | select(.name == $n) | .id' | head -1)
+          if [ -z "$id" ]; then
+            pnpm exec wrangler hyperdrive create "$HYPERDRIVE_NAME" --connection-string="$NEON_PREVIEW_URL" > /dev/null
+            id=$(curl -sf -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/hyperdrive/configs" \
+              | jq -r --arg n "$HYPERDRIVE_NAME" '.result[] | select(.name == $n) | .id' | head -1)
+          fi
+          [ -n "$id" ] || { echo "::error::Hyperdrive config not found or not created"; exit 1; }
+          sed -i "s/HYPERDRIVE_ID_STAGING/$id/" wrangler.jsonc
+          pnpm exec wrangler r2 bucket create "$R2_BUCKET" 2>&1 | grep -v -i "already exists" || true
+
+      - name: Migrate the staging database
+        if: steps.req.outputs.ok == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.NEON_PREVIEW_URL }}
+          PAYLOAD_SECRET: ${{ secrets.STAGING_PAYLOAD_SECRET }}
+        run: pnpm migrate
+
+      - name: Build (OpenNext)
+        if: steps.req.outputs.ok == 'true'
+        env:
+          NEXT_PUBLIC_SITE_URL: ${{ steps.url.outputs.url }}
+        run: pnpm exec opennextjs-cloudflare build
+
+      - name: Bundle size
+        if: steps.req.outputs.ok == 'true'
+        run: pnpm exec wrangler deploy --env staging --dry-run --outdir /tmp/bundle | grep -i "total upload"
+
+      - name: Deploy
+        if: steps.req.outputs.ok == 'true'
+        run: pnpm exec wrangler deploy --env staging
+
+      - name: Secrets
+        if: steps.req.outputs.ok == 'true'
+        env:
+          STAGING_PAYLOAD_SECRET: ${{ secrets.STAGING_PAYLOAD_SECRET }}
+          STAGING_CRON_SECRET: ${{ secrets.STAGING_CRON_SECRET }}
+        run: |
+          jq -n --arg p "$STAGING_PAYLOAD_SECRET" --arg c "$STAGING_CRON_SECRET" '{PAYLOAD_SECRET: $p, CRON_SECRET: $c}' \
+            | pnpm exec wrangler secret bulk --env staging
+
+      - name: Smoke test
+        if: steps.req.outputs.ok == 'true'
+        env:
+          URL: ${{ steps.url.outputs.url }}
+        run: |
+          for path in /robots.txt / /en /xe-khach /admin/login; do
+            code=$(curl -s -o /dev/null -w '%{http_code} %{time_total}s' "$URL$path")
+            echo "$path $code"
+            case "$code" in 200*) ;; *) failed=1 ;; esac
+          done
+          [ -z "$failed" ]
+          echo "Staging: $URL" >> "$GITHUB_STEP_SUMMARY"
