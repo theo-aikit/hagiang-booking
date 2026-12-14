@@ -10,6 +10,9 @@ import { MigrateUpArgs, MigrateDownArgs, sql } from '@payloadcms/db-d1-sqlite'
  * - No new holds on a closed day.
  * - The `inventory_moves` ledger: one row per move per booking; its primary key makes each move
  *   happen once. Not a Payload collection: only src/lib/holds.ts writes it.
+ * - `booking_transitions`: one row per status a booking leaves. The status flow has no cycles, so
+ *   its key (booking_id, from_status) lets only one of two concurrent status changes through; the
+ *   inventory move rides in the same batch.
  *
  * If a later migration rebuilds `inventory` (drizzle's "__new_inventory" copy), recreate the
  * triggers there: tests/int/booking.int.spec.ts fails when they are missing.
@@ -32,10 +35,18 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
     \`created_at\` text NOT NULL,
     PRIMARY KEY (\`ref\`, \`move\`)
   );`)
+  await db.run(sql`CREATE TABLE \`booking_transitions\` (
+    \`booking_id\` integer NOT NULL,
+    \`from_status\` text NOT NULL,
+    \`to_status\` text NOT NULL,
+    \`created_at\` text NOT NULL,
+    PRIMARY KEY (\`booking_id\`, \`from_status\`)
+  );`)
   await db.run(sql`CREATE INDEX \`inventory_moves_created_at_idx\` ON \`inventory_moves\` (\`move\`, \`created_at\`);`)
 }
 
 export async function down({ db }: MigrateDownArgs): Promise<void> {
+  await db.run(sql`DROP TABLE IF EXISTS \`booking_transitions\`;`)
   await db.run(sql`DROP TABLE IF EXISTS \`inventory_moves\`;`)
   await db.run(sql`DROP TRIGGER IF EXISTS \`inventory_closed_no_new_holds\`;`)
   await db.run(sql`DROP TRIGGER IF EXISTS \`inventory_counts_check_update\`;`)

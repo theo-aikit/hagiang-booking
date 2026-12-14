@@ -68,6 +68,7 @@ requested → confirmed_by_staff → deposit_pending → deposited → completed
   - `leave_held`: chỗ đang giữ thành đã bán (cọc) hoặc được nhả (huỷ, hết hạn).
   - `leave_sold`: chỗ đã bán được nhả (huỷ sau khi cọc).
   - Khoá chính `(ref, move)` làm mỗi việc chỉ xảy ra một lần: hai lần huỷ cùng lúc, hay huỷ đúng lúc ghi cọc, thì batch thứ hai hỏng ở khoá và không ghi gì. Sổ là nguồn sự thật cho trạng thái tồn chỗ của đơn; `bookings.inventoryState` chỉ để admin xem.
+  - Mỗi lần đổi trạng thái đơn ghi một dòng `booking_transitions` (khoá `booking_id, from_status`) trong cùng batch với việc chuyển tồn chỗ. Luồng trạng thái không có vòng nên mỗi trạng thái chỉ rời đi một lần: nhân viên ghi cọc đúng lúc cron cho hết hạn thì chỉ một bên thắng, bên kia báo "Đơn vừa được cập nhật ở nơi khác" và không ghi gì. Lưu đơn hỏng sau batch thì lần lưu lại cùng trạng thái sẽ hoàn tất mà không chuyển chỗ lần nữa.
   - Tạo đơn hỏng sau khi đã giữ chỗ: route trả chỗ ngay; Worker chết giữa chừng: cron trả sau 15 phút (`releaseOrphanHolds`).
 - `inventory` chỉ nhân viên đọc được. Trang web và `GET /api/availability/rooms` chỉ trả số chỗ còn đặt được (`total - held - sold`, 0 nếu `closed` hoặc chưa có dòng), không lộ `held`/`sold`/`total`. Số chỗ hiển thị bị chặn ở 5 ("còn 5+"), và `room-types.quantity` chỉ nhân viên đọc được, để khách không suy ra được số đã giữ và đã bán. Mỗi lần hỏi tối đa 20 loại phòng và 62 đêm, từ hôm nay tới hết cửa sổ 180 ngày (`src/lib/availability.ts`).
 

@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto'
 import { APIError, type CollectionAfterChangeHook, type CollectionBeforeChangeHook, type CollectionBeforeDeleteHook, type CollectionConfig } from 'payload'
 import { isAdmin, isStaff } from '../lib/access'
-import { ledgerState, lineHolds, mergeHolds, moveInventory, type Hold, type HoldLine } from '../lib/holds'
+import { ledgerState, lineHolds, mergeHolds, recordTransition, TransitionConflict, type Hold, type HoldLine } from '../lib/holds'
 import { afterResponse, sendGuestEmail } from '../lib/notify'
 import { busSku, roomSku } from '../lib/sku'
 import { isValidDay, validateDay } from '../lib/validate'
@@ -188,15 +188,19 @@ const syncInventory: CollectionBeforeChangeHook = async ({ data, originalDoc, op
     throw new APIError('Đơn đang giữ chỗ: không sửa ngày, số lượng hay sản phẩm. Hãy huỷ đơn và tạo đơn mới.', 400, undefined, true)
   if (before === 'released' && !RELEASE_STATUSES.has(status))
     throw new APIError('Đơn đã nhả chỗ, không mở lại được. Hãy tạo đơn mới.', 400, undefined, true)
-  if (ref && RELEASE_STATUSES.has(status) && (before === 'held' || before === 'sold')) {
-    // A deposit recorded at the same moment turns held into sold first; moveInventory then fails on
-    // the ledger key and returns 'sold', so release once more from there.
-    next = await moveInventory(req.payload, ref, 'released')
-    if (next === 'sold') next = await moveInventory(req.payload, ref, 'released')
-  } else if (ref && SOLD_STATUSES.has(status) && before === 'held') {
-    next = await moveInventory(req.payload, ref, 'sold')
-    if (next !== 'sold')
-      throw new APIError('Đơn vừa hết hạn hoặc bị huỷ nên đã nhả chỗ, không chuyển sang đã cọc được. Hãy tạo đơn mới.', 409, undefined, true)
+  if (status !== fromStatus) {
+    // Status change and inventory move in one D1 batch; a concurrent change from the same status
+    // (staff and the expiry cron) loses here and writes nothing.
+    const inventory = RELEASE_STATUSES.has(status) ? 'released' : SOLD_STATUSES.has(status) ? 'sold' : null
+    try {
+      next = await recordTransition(req.payload, { bookingId: Number(originalDoc?.id), from: fromStatus, to: status, ref, inventory, fallback: before })
+    } catch (err) {
+      if (err instanceof TransitionConflict)
+        throw new APIError('Đơn vừa được cập nhật ở nơi khác (nhân viên khác hoặc cron hết hạn). Tải lại trang rồi thử lại.', 409, undefined, true)
+      throw err
+    }
+    if (SOLD_STATUSES.has(status) && ref && next !== 'sold')
+      throw new APIError('Đơn đã nhả chỗ nên không chuyển sang đã cọc được. Hãy tạo đơn mới.', 409, undefined, true)
   }
   data.inventoryState = next
   return data
@@ -226,8 +230,10 @@ const emailOnDepositPending: CollectionAfterChangeHook = async ({ doc, previousD
 
 /** Deleting a booking that still holds or sold units would leak them: cancel it first. */
 const refuseDeleteWithUnits: CollectionBeforeDeleteHook = async ({ id, req }) => {
-  const b = await req.payload.findByID({ collection: 'bookings', id, depth: 0, overrideAccess: true, req, select: { inventoryState: true } })
-  if (b.inventoryState === 'held' || b.inventoryState === 'sold')
+  const b = await req.payload.findByID({ collection: 'bookings', id, depth: 0, overrideAccess: true, req, select: { inventoryState: true, holdRef: true } })
+  // The ledger is the truth; the mirror on the booking can lag after a failed save.
+  const state = b.holdRef ? (await ledgerState(req.payload, b.holdRef)).state : b.inventoryState
+  if (state === 'held' || state === 'sold')
     throw new APIError('Đơn còn giữ hoặc đã bán chỗ. Chuyển sang "Đã hủy" trước khi xoá.', 400, undefined, true)
 }
 

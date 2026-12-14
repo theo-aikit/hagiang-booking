@@ -10,7 +10,7 @@ import { createBooking, lineDeposit, parseBookingRequest, type BookingInput } fr
 import { addDays, todayVN } from '@/lib/days'
 import { normalizePhone } from '@/lib/phone'
 import { deleteInventory, run } from '@/lib/d1'
-import { ledgerState, newHoldRef, releaseOrphanHolds, takeHolds } from '@/lib/holds'
+import { firstUnavailable, ledgerState, newHoldRef, recordTransition, releaseOrphanHolds, takeHolds } from '@/lib/holds'
 import { clientIp, hit } from '@/lib/rateLimit'
 import { crc16, transferNote, vietQrPayload } from '@/lib/vietqr'
 
@@ -290,6 +290,53 @@ describe('D1 guards (no transactions, issue #56)', () => {
     // Either sold, or released (cancel after or instead of the deposit). Never held, never double counted.
     expect(state).not.toBe('held')
     expect([row.held, row.sold]).toEqual(state === 'sold' ? [0, 1] : [0, 0])
+  })
+
+  it('the expiry cron racing a deposit never frees a paid booking (one status change wins, the other writes nothing)', async () => {
+    for (let n = 0; n < 3; n++) {
+      const d = day(150 + n * 2)
+      const r = await createBooking(payload, guest([{ kind: 'room', roomTypeId: roomId, checkIn: d, checkOut: addDays(d, 1), quantity: 1 }]))
+      if (!r.ok) throw new Error('setup failed')
+      const b = await byCode(r.code)
+      await payload.update({ collection: 'bookings', id: b.id, data: { status: 'confirmed_by_staff' } })
+      await payload.update({ collection: 'bookings', id: b.id, data: { status: 'deposit_pending' } })
+      const results = await Promise.allSettled([
+        payload.update({ collection: 'bookings', id: b.id, data: { status: 'deposited' } }),
+        payload.update({ collection: 'bookings', id: b.id, data: { status: 'expired' }, context: { actor: 'Cron' } }),
+      ])
+      expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(1)
+      const final = (await payload.findByID({ collection: 'bookings', id: b.id, depth: 0 })).status
+      const row = await inv(`room:${roomId}`, d)
+      const { state } = await ledgerState(payload, b.holdRef!)
+      if (final === 'deposited') expect([state, row.held, row.sold]).toEqual(['sold', 0, 1])
+      else expect([final, state, row.held, row.sold]).toEqual(['expired', 'released', 0, 0])
+    }
+  })
+
+  it('a status change already recorded (save failed afterwards) completes on retry without moving units twice', async () => {
+    const d = day(160)
+    const r = await createBooking(payload, guest([{ kind: 'room', roomTypeId: roomId, checkIn: d, checkOut: addDays(d, 1), quantity: 1 }]))
+    if (!r.ok) throw new Error('setup failed')
+    const b = await byCode(r.code)
+    // Simulate: the batch went through, then the booking save failed.
+    await recordTransition(payload, { bookingId: b.id, from: 'requested', to: 'cancelled', ref: b.holdRef!, inventory: 'released', fallback: 'held' })
+    expect((await inv(`room:${roomId}`, d)).held).toBe(0)
+    await payload.update({ collection: 'bookings', id: b.id, data: { status: 'cancelled' } })
+    expect((await inv(`room:${roomId}`, d)).held).toBe(0)
+    expect((await byCode(r.code)).inventoryState).toBe('released')
+    // A different change from the same status is refused.
+    const r2 = await createBooking(payload, guest([{ kind: 'room', roomTypeId: roomId, checkIn: d, checkOut: addDays(d, 1), quantity: 1 }]))
+    if (!r2.ok) throw new Error('setup failed')
+    const b2 = await byCode(r2.code)
+    await recordTransition(payload, { bookingId: b2.id, from: 'requested', to: 'confirmed_by_staff', ref: b2.holdRef!, inventory: null, fallback: 'held' })
+    await expect(payload.update({ collection: 'bookings', id: b2.id, data: { status: 'cancelled' } })).rejects.toThrow(/cập nhật ở nơi khác/)
+    expect((await inv(`room:${roomId}`, d)).held).toBe(1)
+  })
+
+  it('looks up availability for many holds in one statement (D1 allows 100 bound variables)', async () => {
+    const holds = Array.from({ length: 70 }, (_, i) => ({ sku: `room:${roomId}`, day: day(i + 1), qty: 1 }))
+    const one = await Promise.all(holds.map((h) => firstUnavailable(payload, [h])))
+    expect(await firstUnavailable(payload, holds)).toBe(one.findIndex((x) => x === 0))
   })
 
   it('the cron gives back holds whose booking was never created', async () => {

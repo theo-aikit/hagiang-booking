@@ -89,6 +89,10 @@ jobs:
           fi
           [ -n "$id" ] || { echo "::error::D1 database not found or not created"; exit 1; }
           sed -i "s/D1_ID_STAGING/$id/" wrangler.jsonc
+          # getPlatformProxy only connects bindings marked remote; only here, never in the repo
+          # (wrangler dev would otherwise use the real staging database).
+          sed -i 's/"database_id": "'"$id"'"/"database_id": "'"$id"'", "remote": true/' wrangler.jsonc
+          grep -q '"remote": true' wrangler.jsonc || { echo "::error::could not mark the D1 binding remote"; exit 1; }
           pnpm exec wrangler r2 bucket create "$R2_BUCKET" 2>&1 | grep -v -i "already exists" || true
 
       - name: Migrate the staging database
@@ -98,7 +102,11 @@ jobs:
           CLOUDFLARE_ENV: staging
           CLOUDFLARE_REMOTE: 'true'
           PAYLOAD_SECRET: ${{ secrets.STAGING_PAYLOAD_SECRET }}
-        run: pnpm migrate
+        run: |
+          pnpm migrate
+          # The migration must have reached the real database, not a local simulation.
+          pnpm exec wrangler d1 execute "$D1_NAME" --env staging --remote --json \
+            --command "SELECT count(*) AS n FROM payload_migrations" | jq -e '.[0].results[0].n >= 2'
 
       - name: Build (OpenNext)
         if: steps.req.outputs.ok == 'true'
@@ -110,11 +118,7 @@ jobs:
         if: steps.req.outputs.ok == 'true'
         run: pnpm exec wrangler deploy --env staging --dry-run --outdir /tmp/bundle | grep -i "total upload"
 
-      - name: Deploy
-        if: steps.req.outputs.ok == 'true'
-        run: pnpm exec wrangler deploy --env staging
-
-      - name: Secrets
+      - name: Secrets (before the deploy, so the new version never runs without them)
         if: steps.req.outputs.ok == 'true'
         env:
           STAGING_PAYLOAD_SECRET: ${{ secrets.STAGING_PAYLOAD_SECRET }}
@@ -122,6 +126,10 @@ jobs:
         run: |
           jq -n --arg p "$STAGING_PAYLOAD_SECRET" --arg c "$STAGING_CRON_SECRET" '{PAYLOAD_SECRET: $p, CRON_SECRET: $c}' \
             | pnpm exec wrangler secret bulk --env staging
+
+      - name: Deploy
+        if: steps.req.outputs.ok == 'true'
+        run: pnpm exec wrangler deploy --env staging
 
       - name: Smoke test
         if: steps.req.outputs.ok == 'true'

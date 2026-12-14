@@ -84,11 +84,12 @@ const ledgerInsert = (db: D1Database, ref: string, move: string, outcome: string
 
 /** Index of the first hold that cannot be taken right now (missing, closed or not enough units), or -1. */
 export const firstUnavailable = async (payload: Payload, holds: Hold[]): Promise<number> => {
+  // One bound variable whatever the number of holds (D1 allows at most 100 per statement).
   const rows = await all<{ sku: string; day: string; free: number; closed: number | null }>(
     payload,
-    `SELECT "sku", "day", "total" - "held" - "sold" AS "free", "closed" FROM "inventory"
-     WHERE ${holds.map(() => '("sku" = ? AND "day" = ?)').join(' OR ')}`,
-    ...holds.flatMap((h) => [h.sku, h.day]),
+    `SELECT i."sku", i."day", i."total" - i."held" - i."sold" AS "free", i."closed" FROM "inventory" i
+     JOIN json_each(?) h ON i."sku" = json_extract(h."value", '$.sku') AND i."day" = json_extract(h."value", '$.day')`,
+    JSON.stringify(holds.map((h) => ({ sku: h.sku, day: h.day }))),
   )
   const byKey = new Map(rows.map((r) => [`${r.sku}\u0000${r.day}`, r]))
   return holds.findIndex((h) => {
@@ -139,26 +140,73 @@ export const ledgerState = async (payload: Payload, ref: string): Promise<{ stat
   return { state: 'held', holds }
 }
 
+/** The statements that move a booking's units, or none when its ledger state does not allow it. */
+const moveStatements = (db: D1Database, ref: string, state: InventoryState, holds: Hold[], to: 'sold' | 'released') => {
+  if (state === 'held')
+    return [ledgerInsert(db, ref, 'leave_held', to, holds), ...holds.map((h) => (to === 'sold' ? counterUpdate(db, h, -1, 1) : counterUpdate(db, h, -1, 0)))]
+  if (state === 'sold' && to === 'released') return [ledgerInsert(db, ref, 'leave_sold', 'released', holds), ...holds.map((h) => counterUpdate(db, h, 0, -1))]
+  return []
+}
+
 /**
- * Move a booking's units out of `held` or `sold` (one D1 batch). Returns the state afterwards.
- * If another request already moved them (staff and the expiry cron at the same moment), nothing is
- * written and the current state from the ledger is returned instead, so the caller can decide.
+ * Move a booking's units without a status change (orphan holds). One D1 batch; if another
+ * request already moved them, nothing is written and the current state is returned.
  */
 export const moveInventory = async (payload: Payload, ref: string, to: 'sold' | 'released'): Promise<InventoryState> => {
   const { state, holds } = await ledgerState(payload, ref)
-  if (state !== 'held' && state !== 'sold') return state
-  if (state === 'sold' && to === 'sold') return state
   const db = d1(payload)
-  const statements =
-    state === 'held'
-      ? [ledgerInsert(db, ref, 'leave_held', to, holds), ...holds.map((h) => (to === 'sold' ? counterUpdate(db, h, -1, 1) : counterUpdate(db, h, -1, 0)))]
-      : [ledgerInsert(db, ref, 'leave_sold', 'released', holds), ...holds.map((h) => counterUpdate(db, h, 0, -1))]
+  const statements = moveStatements(db, ref, state, holds, to)
+  if (!statements.length) return state
   try {
     await db.batch(statements)
     return to
   } catch (err) {
     if (!KEY_ERROR.test(String((err as Error)?.message))) throw err
     return (await ledgerState(payload, ref)).state
+  }
+}
+
+/** Another request changed the booking's status first (staff and the cron at the same moment). */
+export class TransitionConflict extends Error {}
+
+const TRANSITION_KEY_ERROR = /UNIQUE constraint failed: booking_transitions/
+
+/**
+ * Record a booking's status change and move its units, together in one D1 batch.
+ *
+ * The status flow has no cycles, so a booking leaves each status at most once: the primary key
+ * (booking_id, from_status) of `booking_transitions` lets only the first of two concurrent changes
+ * from the same status through. The second batch writes nothing (not even the inventory move) and
+ * this throws TransitionConflict. If the same change was already recorded (an earlier save failed
+ * after this batch), nothing moves again and the current state is returned, so a retry completes it.
+ * Returns the booking's inventory state afterwards.
+ */
+export const recordTransition = async (
+  payload: Payload,
+  t: { bookingId: number; from: string; to: string; ref: string | null; inventory: 'sold' | 'released' | null; fallback: InventoryState },
+): Promise<InventoryState> => {
+  const ledger = t.ref ? await ledgerState(payload, t.ref) : null
+  const state = ledger ? ledger.state : t.fallback
+  const db = d1(payload)
+  const moves = t.ref && t.inventory && ledger ? moveStatements(db, t.ref, ledger.state, ledger.holds, t.inventory) : []
+  try {
+    await db.batch([
+      db
+        .prepare(`INSERT INTO "booking_transitions" ("booking_id", "from_status", "to_status", "created_at") VALUES (?, ?, ?, ${NOW})`)
+        .bind(t.bookingId, t.from, t.to),
+      ...moves,
+    ])
+    return moves.length ? (t.inventory as InventoryState) : state
+  } catch (err) {
+    if (!TRANSITION_KEY_ERROR.test(String((err as Error)?.message))) throw err
+    const [done] = await all<{ to_status: string }>(
+      payload,
+      `SELECT "to_status" FROM "booking_transitions" WHERE "booking_id" = ? AND "from_status" = ?`,
+      t.bookingId,
+      t.from,
+    )
+    if (done?.to_status !== t.to) throw new TransitionConflict(`booking ${t.bookingId} already left ${t.from} for ${done?.to_status}`)
+    return t.ref ? (await ledgerState(payload, t.ref)).state : t.fallback
   }
 }
 
