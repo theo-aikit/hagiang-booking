@@ -51,7 +51,7 @@ afterAll(async () => {
 
 const env = { ...process.env }
 afterEach(() => {
-  for (const k of ['VERCEL_ENV', 'SITE_NOINDEX'] as const) {
+  for (const k of ['VERCEL_ENV', 'APP_ENV', 'SITE_NOINDEX'] as const) {
     if (env[k] === undefined) delete process.env[k]
     else process.env[k] = env[k]
   }
@@ -167,7 +167,12 @@ describe('sitemap and robots (issue #41)', () => {
     process.env.VERCEL_ENV = 'preview'
     expect(await sitemap()).toEqual([])
     expect(robots().rules).toEqual({ userAgent: '*', disallow: '/' })
+    // Cloudflare staging: APP_ENV wins over VERCEL_ENV.
     process.env.VERCEL_ENV = 'production'
+    process.env.APP_ENV = 'staging'
+    expect(await sitemap()).toEqual([])
+    expect(robots().rules).toEqual({ userAgent: '*', disallow: '/' })
+    delete process.env.APP_ENV
     process.env.SITE_NOINDEX = 'true'
     expect(robots().rules).toEqual({ userAgent: '*', disallow: '/' })
     expect(await sitemap()).toEqual([])

@@ -1,22 +1,21 @@
 import type { Metadata } from 'next'
+import { appEnv, platformProductionUrl } from '@/lib/env'
 import { href, t, type Locale } from './i18n'
 
-// Vercel sets VERCEL_PROJECT_PRODUCTION_URL; set NEXT_PUBLIC_SITE_URL once the real domain is live.
-export const siteUrl = (
-  process.env.NEXT_PUBLIC_SITE_URL ||
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:3000')
-).replace(/\/$/, '')
+// Set NEXT_PUBLIC_SITE_URL to the real domain (build time). Vercel's production URL is only a fallback.
+export const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || platformProductionUrl() || 'http://localhost:3000').replace(/\/$/, '')
 
 /** Absolute URL for a site path (sitemap, JSON-LD). */
 export const absolute = (path: string): string => (/^https?:\/\//.test(path) ? path : `${siteUrl}${path.startsWith('/') ? '' : '/'}${path}`)
 
 /**
- * Only the production deployment may be indexed. Vercel previews (VERCEL_ENV=preview/development)
- * answer robots.txt with "Disallow: /" and every page with noindex. Off Vercel (local) pages are indexable.
- * SITE_NOINDEX=true turns indexing off on production too (test deployment on the *.vercel.app domain).
+ * Only the production deployment may be indexed. Staging and previews (APP_ENV or VERCEL_ENV other
+ * than production) answer robots.txt with "Disallow: /" and every page with noindex. Locally, with
+ * neither set, pages are indexable. SITE_NOINDEX=true turns indexing off on production too (test
+ * deployment on *.workers.dev or *.vercel.app).
  */
 export const indexable = (): boolean =>
-  process.env.SITE_NOINDEX !== 'true' && (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === 'production')
+  process.env.SITE_NOINDEX !== 'true' && (!(process.env.APP_ENV || process.env.VERCEL_ENV) || appEnv() === 'production')
 
 export const OG_IMAGE = { url: '/og.png', width: 1200, height: 630 }
 

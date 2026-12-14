@@ -1,21 +1,40 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
+  // Production. Deploys only from the GitHub Actions `deploy` workflow (main), never by hand.
   "name": "hagiang-booking",
-  "main": ".open-next/worker.js",
+  "main": "custom-worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "observability": { "enabled": true },
-  // Neon through Hyperdrive. `id` is a placeholder until the owner creates the Hyperdrive config;
-  // `localConnectionString` is used by `opennextjs-cloudflare preview` and `wrangler dev`.
+  "vars": { "APP_ENV": "production" },
+  // Neon through Hyperdrive. The deploy workflow replaces the placeholder id with the real one
+  // (`wrangler hyperdrive list`). `localConnectionString` is for `wrangler dev` and `preview` only.
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "00000000000000000000000000000000",
+      "id": "HYPERDRIVE_ID_PRODUCTION",
       "localConnectionString": "postgres://postgres:postgres@localhost:5432/hagiang"
     }
   ],
   "r2_buckets": [{ "binding": "R2", "bucket_name": "hagiang-media" }],
-  // Hourly: expire unpaid holds, extend the inventory window, purge old rate limits.
-  "triggers": { "crons": ["0 * * * *"] }
+  // Hourly (custom-worker.ts scheduled()): expire unpaid holds, extend the inventory window, purge old rate limits.
+  "triggers": { "crons": ["0 * * * *"] },
+
+  "env": {
+    // Staging on *.workers.dev: Neon Preview branch, noindex, Turnstile optional.
+    "staging": {
+      "name": "hagiang-booking-staging",
+      "vars": { "APP_ENV": "staging", "SITE_NOINDEX": "true" },
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "HYPERDRIVE_ID_STAGING",
+          "localConnectionString": "postgres://postgres:postgres@localhost:5432/hagiang"
+        }
+      ],
+      "r2_buckets": [{ "binding": "R2", "bucket_name": "hagiang-media-staging" }],
+      "triggers": { "crons": ["0 * * * *"] }
+    }
+  }
 }

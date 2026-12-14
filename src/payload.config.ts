@@ -23,6 +23,7 @@ import { CommissionStatements } from './collections/CommissionStatements'
 import { Posts } from './collections/Posts'
 import { storagePlugins } from './lib/storage'
 import { workerPg } from './lib/workerPg'
+import { isProductionDeploy } from './lib/env'
 import { withApiGuard } from './lib/apiGuard'
 
 const filename = fileURLToPath(import.meta.url)
@@ -57,7 +58,7 @@ const fromName = process.env.EMAIL_FROM_NAME || 'Hà Giang Booking'
 // never lands in the logs.
 const email: EmailAdapter | undefined = process.env.RESEND_API_KEY
   ? resendAdapter({ apiKey: process.env.RESEND_API_KEY, defaultFromAddress: fromAddress, defaultFromName: fromName })
-  : process.env.VERCEL_ENV === 'production'
+  : isProductionDeploy()
     ? () => ({
         name: 'disabled',
         defaultFromAddress: fromAddress,

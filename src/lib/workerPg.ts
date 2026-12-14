@@ -18,6 +18,8 @@ class PerRequestPool extends pg.Pool {
 
   override async connect(): Promise<pg.PoolClient> {
     const client = new pg.Client(this.clientConfig) as pg.Client & { release?: (err?: unknown) => void }
+    // A socket error after the request ended must not surface as an unhandled rejection.
+    client.on('error', () => {})
     await client.connect()
     client.release = () => {
       void client.end().catch(() => {})
