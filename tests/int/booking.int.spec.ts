@@ -194,7 +194,7 @@ describe('status changes move inventory', () => {
     // On an empty database the first account becomes admin (Users hook): make sure ours is not the first.
     const first = (await payload.count({ collection: 'users' })).totalDocs
       ? null
-      : await payload.create({ collection: 'users', data: { email: `${TAG}-first@example.com`, password: 'First-pass-123' } })
+      : await payload.create({ collection: 'users', data: { email: `${TAG}-first@example.com`, password: 'First-pass-123', role: 'admin' } })
     const staff = await payload.create({ collection: 'users', data: { email: `${TAG}-staff@example.com`, password: 'Staff-pass-123', role: 'staff' } })
     expect(staff.role).toBe('staff')
     try {
