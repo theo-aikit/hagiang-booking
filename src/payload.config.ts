@@ -34,6 +34,8 @@ const dirname = path.dirname(filename)
 // Vercel) keeps using DATABASE_URL and the S3 API (or local disk).
 const onWorkers = typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers'
 const cloudflare = onWorkers ? await getCloudflareContext({ async: true }) : undefined
+// sharp (resizing at upload) is native code and cannot run on Workers; Node keeps it.
+const sharp = onWorkers ? undefined : (await import('sharp')).default
 const databaseUrl = cloudflare ? cloudflare.env.HYPERDRIVE.connectionString : process.env.DATABASE_URL || ''
 
 // Payload's default logger (pino-pretty) writes through fs, which Workers do not have.
@@ -121,7 +123,7 @@ export default buildConfig({
     // Set DB_PUSH=true only on a throwaway local DB for quick experiments.
     push: process.env.DB_PUSH === 'true',
   }),
-  // No sharp: Workers cannot run it. Image sizes come from Cloudflare Images at request time.
+  sharp,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   logger: cloudflare ? (workersLogger as any) : undefined,
   plugins: [...storagePlugins(cloudflare?.env.R2)],

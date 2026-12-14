@@ -3,16 +3,19 @@ import { s3Storage } from '@payloadcms/storage-s3'
 import type { Plugin } from 'payload'
 
 /**
- * Cloudflare R2. On Workers through the R2 binding (no API keys); in Node through the S3 API,
- * disabled (local disk) when R2_BUCKET is not set.
+ * Cloudflare R2. On Workers through the R2 binding (no API keys; files served by the Worker at
+ * /api/media/file/...); in Node (Vercel, local) through the S3 API, disabled (local disk) when
+ * R2_BUCKET is not set.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const storagePlugins = (r2Binding?: any): Plugin[] =>
   r2Binding
-    ? [r2Storage({ bucket: r2Binding, collections: { media: true } })]
+    ? [r2Storage({ bucket: r2Binding, collections: { media: true }, alwaysInsertFields: true })]
     : [
   s3Storage({
     enabled: Boolean(process.env.R2_BUCKET),
+    // Same schema with or without R2 (CI, local disk) and on Workers (r2Storage), so migrations match.
+    alwaysInsertFields: true,
     collections: {
       media: {
         disablePayloadAccessControl: true,

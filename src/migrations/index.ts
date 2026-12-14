@@ -3,6 +3,7 @@ import * as migration_20261210_005307_review_fixes from './20261210_005307_revie
 import * as migration_20261210_030030_auth_no_lockout from './20261210_030030_auth_no_lockout';
 import * as migration_20261210_085555_day4_booking from './20261210_085555_day4_booking';
 import * as migration_20261210_150449_day6_guides from './20261210_150449_day6_guides';
+import * as migration_20261214_033418_media_storage_fields from './20261214_033418_media_storage_fields';
 
 export const migrations = [
   {
@@ -28,6 +29,11 @@ export const migrations = [
   {
     up: migration_20261210_150449_day6_guides.up,
     down: migration_20261210_150449_day6_guides.down,
-    name: '20261210_150449_day6_guides'
+    name: '20261210_150449_day6_guides',
+  },
+  {
+    up: migration_20261214_033418_media_storage_fields.up,
+    down: migration_20261214_033418_media_storage_fields.down,
+    name: '20261214_033418_media_storage_fields'
   },
 ];

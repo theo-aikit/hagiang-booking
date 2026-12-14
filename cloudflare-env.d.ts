@@ -3,5 +3,6 @@
 interface CloudflareEnv {
   R2: R2Bucket
   HYPERDRIVE: Hyperdrive
+  IMAGES: ImagesBinding
   ASSETS: Fetcher
 }

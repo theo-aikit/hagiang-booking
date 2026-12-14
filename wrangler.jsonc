@@ -18,6 +18,8 @@
     }
   ],
   "r2_buckets": [{ "binding": "R2", "bucket_name": "hagiang-media" }],
+  // next/image optimisation through Cloudflare Images (OpenNext picks up the IMAGES binding).
+  "images": { "binding": "IMAGES" },
   // Hourly (custom-worker.ts scheduled()): expire unpaid holds, extend the inventory window, purge old rate limits.
   "triggers": { "crons": ["0 * * * *"] },
 
@@ -34,6 +36,7 @@
         }
       ],
       "r2_buckets": [{ "binding": "R2", "bucket_name": "hagiang-media-staging" }],
+      "images": { "binding": "IMAGES" },
       "triggers": { "crons": ["0 * * * *"] }
     }
   }
