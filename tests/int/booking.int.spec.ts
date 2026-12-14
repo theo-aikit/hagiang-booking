@@ -191,7 +191,12 @@ describe('status changes move inventory', () => {
   })
 
   it('staff cannot delete bookings; lines must match their provider and sku (issue #7)', async () => {
+    // On an empty database the first account becomes admin (Users hook): make sure ours is not the first.
+    const first = (await payload.count({ collection: 'users' })).totalDocs
+      ? null
+      : await payload.create({ collection: 'users', data: { email: `${TAG}-first@example.com`, password: 'First-pass-123' } })
     const staff = await payload.create({ collection: 'users', data: { email: `${TAG}-staff@example.com`, password: 'Staff-pass-123', role: 'staff' } })
+    expect(staff.role).toBe('staff')
     try {
       const r = await createBooking(payload, guest([{ kind: 'room', roomTypeId: roomId, checkIn: day(70), checkOut: day(71), quantity: 1 }]))
       if (!r.ok) throw new Error('setup failed')
@@ -209,6 +214,7 @@ describe('status changes move inventory', () => {
       expect(manual.inventoryState).toBe('none')
     } finally {
       await payload.delete({ collection: 'users', id: staff.id })
+      if (first) await payload.delete({ collection: 'users', id: first.id })
     }
   })
 })
