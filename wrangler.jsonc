@@ -8,15 +8,9 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "observability": { "enabled": true },
   "vars": { "APP_ENV": "production" },
-  // Neon through Hyperdrive. The deploy workflow replaces the placeholder id with the real one
-  // (`wrangler hyperdrive list`). `localConnectionString` is for `wrangler dev` and `preview` only.
-  "hyperdrive": [
-    {
-      "binding": "HYPERDRIVE",
-      "id": "HYPERDRIVE_ID_PRODUCTION",
-      "localConnectionString": "postgres://postgres:postgres@localhost:5432/hagiang"
-    }
-  ],
+  // Cloudflare D1 (SQLite). The deploy workflow replaces the placeholder id with the real one
+  // (`wrangler d1 list`). Locally (dev, tests, Payload CLI) wrangler simulates it in .wrangler/state.
+  "d1_databases": [{ "binding": "D1", "database_name": "hagiang", "database_id": "D1_ID_PRODUCTION" }],
   "r2_buckets": [{ "binding": "R2", "bucket_name": "hagiang-media" }],
   // next/image optimisation through Cloudflare Images (OpenNext picks up the IMAGES binding).
   "images": { "binding": "IMAGES" },
@@ -24,17 +18,11 @@
   "triggers": { "crons": ["0 * * * *"] },
 
   "env": {
-    // Staging on *.workers.dev: Neon Preview branch, noindex, Turnstile optional.
+    // Staging on *.workers.dev: its own D1 database and R2 bucket, noindex, Turnstile optional.
     "staging": {
       "name": "hagiang-booking-staging",
       "vars": { "APP_ENV": "staging", "SITE_NOINDEX": "true" },
-      "hyperdrive": [
-        {
-          "binding": "HYPERDRIVE",
-          "id": "HYPERDRIVE_ID_STAGING",
-          "localConnectionString": "postgres://postgres:postgres@localhost:5432/hagiang"
-        }
-      ],
+      "d1_databases": [{ "binding": "D1", "database_name": "hagiang-staging", "database_id": "D1_ID_STAGING" }],
       "r2_buckets": [{ "binding": "R2", "bucket_name": "hagiang-media-staging" }],
       "images": { "binding": "IMAGES" },
       "triggers": { "crons": ["0 * * * *"] }

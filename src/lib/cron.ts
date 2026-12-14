@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
-import { sql } from '@payloadcms/db-postgres'
 import type { Payload } from 'payload'
-import { txFor } from './holds'
+import { run } from './d1'
+import { releaseOrphanHolds } from './holds'
 import { extendInventoryWindow } from './inventory'
 import { anonymiseExpiredGuestData } from './retention'
 
@@ -17,7 +17,7 @@ export const UNPAID = ['requested', 'confirmed_by_staff', 'deposit_pending'] as 
 
 /**
  * Expire unpaid bookings whose hold has run out (issue #34). Each booking is updated through
- * Payload, so the bookings hook releases its units in the same transaction and writes the staff
+ * Payload, so the bookings hook releases its units (atomic D1 batch) and writes the staff
  * log. Deposited bookings are never touched. Safe to re-run: expired bookings no longer match.
  */
 export const expireHolds = async (payload: Payload, now = new Date()): Promise<{ expired: string[]; failed: string[] }> => {
@@ -47,16 +47,14 @@ export const expireHolds = async (payload: Payload, now = new Date()): Promise<{
 
 /** Drop rate-limit counters whose window ended more than a day ago. */
 export const purgeRateLimits = async (payload: Payload, now = new Date()): Promise<number> => {
-  const res = await (await txFor(payload)).execute(
-    sql`DELETE FROM "rate_limits" WHERE "window_start" < ${new Date(now.getTime() - 2 * 86400_000).toISOString()} RETURNING "id"`,
-  )
-  return res.rows.length
+  return run(payload, `DELETE FROM "rate_limits" WHERE "window_start" < ?`, new Date(now.getTime() - 2 * 86400_000).toISOString())
 }
 
 export const runCron = async (payload: Payload) => {
   const holds = await expireHolds(payload)
+  const orphanHoldsReleased = await releaseOrphanHolds(payload)
   const inventoryRowsAdded = await extendInventoryWindow(payload)
   const rateLimitsPurged = await purgeRateLimits(payload)
   const guestsAnonymised = await anonymiseExpiredGuestData(payload)
-  return { ...holds, inventoryRowsAdded, rateLimitsPurged, guestsAnonymised }
+  return { ...holds, orphanHoldsReleased, inventoryRowsAdded, rateLimitsPurged, guestsAnonymised }
 }

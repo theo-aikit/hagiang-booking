@@ -1,15 +1,16 @@
+// @vitest-environment node
 /**
- * Booking flow: server pricing, transactional holds, status transitions, line checks.
- * Runs against DATABASE_URL (migrated). Creates its own fixtures and removes them.
+ * Booking flow: server pricing, atomic holds (D1 batch + ledger), status transitions, line checks.
+ * Runs against the local D1 database (migrated, .wrangler/state). Creates its own fixtures and removes them.
  */
 import { getPayload, type Payload } from 'payload'
 import config from '@/payload.config'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createBooking, lineDeposit, parseBookingRequest, type BookingInput } from '@/lib/booking'
 import { addDays, todayVN } from '@/lib/days'
 import { normalizePhone } from '@/lib/phone'
-import { txFor } from '@/lib/holds'
-import { sql } from '@payloadcms/db-postgres'
+import { deleteInventory, run } from '@/lib/d1'
+import { ledgerState, newHoldRef, releaseOrphanHolds, takeHolds } from '@/lib/holds'
 import { clientIp, hit } from '@/lib/rateLimit'
 import { crc16, transferNote, vietQrPayload } from '@/lib/vietqr'
 
@@ -64,10 +65,11 @@ beforeAll(async () => {
 afterAll(async () => {
   if (!payload) return
   // Bookings holding units refuse delete through Payload; the fixtures' inventory rows go too, so delete in SQL.
-  await (await txFor(payload)).execute(sql`DELETE FROM "bookings" WHERE "customer_name" = 'Khách thử'`)
+  await run(payload, `DELETE FROM "bookings" WHERE "customer_name" = 'Khách thử'`)
+  for (const sku of skus) await run(payload, `DELETE FROM "inventory_moves" WHERE "holds" LIKE ?`, `%"${sku}"%`)
   await payload.delete({ collection: 'bus-routes', where: { name: { like: TAG } } })
   await payload.delete({ collection: 'room-types', where: { name: { like: TAG } } })
-  await payload.delete({ collection: 'inventory', where: { sku: { in: skus } } })
+  await deleteInventory(payload, skus)
   await payload.delete({ collection: 'providers', where: { name: { like: TAG } } })
   await payload.delete({ collection: 'destinations', where: { slug: { like: TAG } } })
 }, 120_000)
@@ -248,6 +250,69 @@ describe('abuse limits and races', () => {
   })
 })
 
+describe('D1 guards (no transactions, issue #56)', () => {
+  it('the database itself refuses overselling, negative counts and new holds on a closed day', async () => {
+    const sku = `room:${roomId}`
+    const d = day(140)
+    await expect(run(payload, `UPDATE "inventory" SET "held" = "total" + 1 WHERE "sku" = ? AND "day" = ?`, sku, d)).rejects.toThrow(/inventory_counts_check/)
+    await expect(run(payload, `UPDATE "inventory" SET "sold" = -1 WHERE "sku" = ? AND "day" = ?`, sku, d)).rejects.toThrow(/inventory_counts_check/)
+    await run(payload, `UPDATE "inventory" SET "closed" = 1 WHERE "sku" = ? AND "day" = ?`, sku, d)
+    await expect(run(payload, `UPDATE "inventory" SET "held" = "held" + 1 WHERE "sku" = ? AND "day" = ?`, sku, d)).rejects.toThrow(/inventory_closed/)
+    await run(payload, `UPDATE "inventory" SET "closed" = 0 WHERE "sku" = ? AND "day" = ?`, sku, d)
+  })
+
+  it('a hold batch that hits the guard writes nothing, ledger included', async () => {
+    const holds = [
+      { sku: `room:${roomId}`, day: day(141), qty: 1 },
+      { sku: `room:${roomId}`, day: day(142), qty: 1 },
+    ]
+    // Someone takes the second night between the pre-check and the batch: simulate with a full row.
+    await run(payload, `UPDATE "inventory" SET "held" = "total" WHERE "sku" = ? AND "day" = ?`, holds[1].sku, holds[1].day)
+    const ref = newHoldRef()
+    expect(await takeHolds(payload, ref, holds)).toBe(1)
+    expect((await inv(holds[0].sku, holds[0].day)).held).toBe(0)
+    expect((await ledgerState(payload, ref)).state).toBe('none')
+    await run(payload, `UPDATE "inventory" SET "held" = 0 WHERE "sku" = ? AND "day" = ?`, holds[1].sku, holds[1].day)
+  })
+
+  it('a deposit racing a cancel: exactly one wins and the counters stay consistent', async () => {
+    const r = await createBooking(payload, guest([{ kind: 'room', roomTypeId: roomId, checkIn: day(143), checkOut: day(145), quantity: 1 }]))
+    if (!r.ok) throw new Error('setup failed')
+    const b = await byCode(r.code)
+    await payload.update({ collection: 'bookings', id: b.id, data: { status: 'confirmed_by_staff' } })
+    await payload.update({ collection: 'bookings', id: b.id, data: { status: 'deposit_pending' } })
+    await Promise.allSettled([
+      payload.update({ collection: 'bookings', id: b.id, data: { status: 'deposited' } }),
+      payload.update({ collection: 'bookings', id: b.id, data: { status: 'cancelled' } }),
+    ])
+    const { state } = await ledgerState(payload, b.holdRef!)
+    const row = await inv(`room:${roomId}`, day(143))
+    // Either sold, or released (cancel after or instead of the deposit). Never held, never double counted.
+    expect(state).not.toBe('held')
+    expect([row.held, row.sold]).toEqual(state === 'sold' ? [0, 1] : [0, 0])
+  })
+
+  it('the cron gives back holds whose booking was never created', async () => {
+    const ref = newHoldRef()
+    const holds = [{ sku: `room:${roomId}`, day: day(146), qty: 1 }]
+    expect(await takeHolds(payload, ref, holds)).toBe(-1)
+    expect((await inv(holds[0].sku, holds[0].day)).held).toBe(1)
+    // Too recent: a booking may still be being created.
+    expect(await releaseOrphanHolds(payload)).toBe(0)
+    expect(await releaseOrphanHolds(payload, new Date(Date.now() + 20 * 60_000))).toBeGreaterThanOrEqual(1)
+    expect((await inv(holds[0].sku, holds[0].day)).held).toBe(0)
+    expect((await ledgerState(payload, ref)).state).toBe('released')
+  })
+
+  it('a booking that holds units has a ledger entry, and admin-created bookings hold nothing', async () => {
+    const r = await createBooking(payload, guest([{ kind: 'room', roomTypeId: roomId, checkIn: day(147), checkOut: day(148), quantity: 1 }]))
+    if (!r.ok) throw new Error('setup failed')
+    const b = await byCode(r.code)
+    expect(b.holdRef).toBeTruthy()
+    expect((await ledgerState(payload, b.holdRef!)).state).toBe('held')
+  })
+})
+
 describe('helpers', () => {
   it('rounds deposits to 1,000 VND', () => {
     expect(lineDeposit(1234567, 50)).toBe(617000)
@@ -268,6 +333,15 @@ describe('helpers', () => {
     expect(clientIp(new Headers({ 'x-real-ip': '2001:db8:1:2:aaaa::1' }))).toBe('2001:db8:1:2::/64')
     expect(clientIp(new Headers({ 'cf-connecting-ip': '5.5.5.5', 'x-real-ip': '1.1.1.1' }))).toBe('1.1.1.1')
     expect(clientIp(new Headers())).toBe('unknown')
+  })
+  it('on Cloudflare Workers keys rate limits only on cf-connecting-ip (other headers are client-controlled)', () => {
+    vi.stubGlobal('navigator', { userAgent: 'Cloudflare-Workers' })
+    try {
+      expect(clientIp(new Headers({ 'cf-connecting-ip': '5.5.5.5', 'x-real-ip': '1.1.1.1', 'x-forwarded-for': '2.2.2.2' }))).toBe('5.5.5.5')
+      expect(clientIp(new Headers({ 'x-real-ip': '1.1.1.1' }))).toBe('unknown')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
   it('rate limits per key within a window', async () => {
     const limit = { name: `${TAG}-test`, max: 2, windowSeconds: 60 }

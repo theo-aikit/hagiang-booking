@@ -6,7 +6,8 @@
  */
 export type AppEnv = 'production' | 'preview' | 'development'
 
-const onWorkers = () => typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers'
+/** True inside a Cloudflare Worker (OpenNext), false in Node (CLI, tests, next dev/build). */
+export const onWorkers = () => typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers'
 
 export const appEnv = (): AppEnv => {
   const raw: string | undefined = process.env.APP_ENV || process.env.VERCEL_ENV

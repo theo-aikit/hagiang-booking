@@ -1,6 +1,5 @@
-import { sql } from '@payloadcms/db-postgres'
-import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import type { Payload } from 'payload'
+import { all, d1, NOW } from './d1'
 import { BOOKING_STATUSES } from '../collections/Bookings'
 import { addDays, todayVN } from './days'
 
@@ -31,7 +30,7 @@ export const ANONYMISED = '[đã ẩn danh]'
  * phone (set to the marker, so the required field still validates in the admin and lookups never
  * match), email, Zalo, the guest's note, staff notes (they often quote the guest) and the deposit
  * transfer reference. Status-change entries in the log ("A → B (staff)") are kept.
- * One transaction; idempotent (anonymised bookings no longer match). Returns how many were done.
+ * Per booking one atomic D1 batch; idempotent (anonymised bookings no longer match). Returns how many were done.
  */
 export const anonymiseExpiredGuestData = async (
   payload: Payload,
@@ -41,34 +40,41 @@ export const anonymiseExpiredGuestData = async (
 ): Promise<number> => {
   const unpaidBefore = addDays(today, -RETENTION_DAYS.unpaid)
   const paidBefore = addDays(today, -RETENTION_DAYS.paid)
-  const db = (payload.db as unknown as PostgresAdapter).drizzle
-  return db.transaction(async (tx) => {
-    const done = await tx.execute(sql`
-      UPDATE "bookings" SET "customer_name" = ${ANONYMISED}, "phone" = ${ANONYMISED}, "email" = NULL, "zalo" = NULL,
-        "customer_note" = NULL, "updated_at" = now()
-      WHERE "id" IN (
-        SELECT b."id" FROM "bookings" b
-        LEFT JOIN "bookings_items" i ON i."_parent_id" = b."id"
-        WHERE b."status" IN ('completed', 'cancelled', 'expired', 'deposited') AND b."customer_name" <> ${ANONYMISED}
-          ${onlyIds ? sql`AND b."id" IN (${sql.join(onlyIds.map((id) => sql`${id}`), sql`, `)})` : sql``}
-        GROUP BY b."id"
-        HAVING coalesce(max(coalesce(i."end_day", i."start_day")), to_char(b."created_at" AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD'))
-          < CASE
-              WHEN b."status" IN ('completed', 'deposited') OR EXISTS (SELECT 1 FROM "deposits" d WHERE d."booking_id" = b."id") THEN ${paidBefore}
-              ELSE ${unpaidBefore}
-            END
-      )
-      RETURNING "id"`)
-    const ids = done.rows.map((r) => Number((r as { id: number | string }).id))
-    if (!ids.length) return 0
-    const idList = sql.join(
-      ids.map((id) => sql`${id}`),
-      sql`, `,
-    )
-    await tx.execute(sql`
-      UPDATE "bookings_staff_log" SET "note" = ${ANONYMISED}
-      WHERE "_parent_id" IN (${idList}) AND "note" !~ ${STATUS_NOTE}`)
-    await tx.execute(sql`UPDATE "deposits" SET "transfer_reference" = NULL WHERE "booking_id" IN (${idList})`)
-    return ids.length
-  })
+  // Last day of the trip, or the booking day (Vietnam time, UTC+7) for a booking without lines.
+  const due = await all<{ id: number }>(
+    payload,
+    `SELECT b."id" FROM "bookings" b
+     LEFT JOIN "bookings_items" i ON i."_parent_id" = b."id"
+     WHERE b."status" IN ('completed', 'cancelled', 'expired', 'deposited') AND b."customer_name" <> ?1
+       ${onlyIds ? `AND b."id" IN (${onlyIds.map((id) => Number(id)).join(', ')})` : ''}
+     GROUP BY b."id"
+     HAVING coalesce(max(coalesce(i."end_day", i."start_day")), date(b."created_at", '+7 hours'))
+       < CASE
+           WHEN b."status" IN ('completed', 'deposited') OR EXISTS (SELECT 1 FROM "deposits" d WHERE d."booking_id" = b."id") THEN ?2
+           ELSE ?3
+         END
+     LIMIT 500`,
+    ANONYMISED,
+    paidBefore,
+    unpaidBefore,
+  )
+  if (!due.length) return 0
+  const statusNote = new RegExp(STATUS_NOTE)
+  const db = d1(payload)
+  for (const { id } of due) {
+    // SQLite has no regex operator: pick the staff notes to blank here.
+    const notes = await all<{ id: string; note: string }>(payload, `SELECT "id", "note" FROM "bookings_staff_log" WHERE "_parent_id" = ?`, id)
+    const blank = notes.filter((n) => !statusNote.test(n.note ?? ''))
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE "bookings" SET "customer_name" = ?1, "phone" = ?1, "email" = NULL, "zalo" = NULL, "customer_note" = NULL, "updated_at" = ${NOW}
+           WHERE "id" = ?2`,
+        )
+        .bind(ANONYMISED, id),
+      ...blank.map((n) => db.prepare(`UPDATE "bookings_staff_log" SET "note" = ? WHERE "id" = ?`).bind(ANONYMISED, n.id)),
+      db.prepare(`UPDATE "deposits" SET "transfer_reference" = NULL WHERE "booking_id" = ?`).bind(id),
+    ])
+  }
+  return due.length
 }

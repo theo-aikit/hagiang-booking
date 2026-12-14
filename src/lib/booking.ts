@@ -1,10 +1,10 @@
 import type { Payload } from 'payload'
-import { createLocalReq } from 'payload'
 import type { Provider } from '@/payload-types'
 import { cabinFare, cabinsNeeded, isCabinKind, type TripType } from './bus'
 import { publicBusRoutes, runsDirection } from './busAvailability'
 import { addDays, nightsBetween, todayVN } from './days'
-import { lineHolds, mergeHolds, takeHolds, txFor } from './holds'
+import { lineHolds, mergeHolds, moveInventory, newHoldRef, takeHolds } from './holds'
+import { run } from './d1'
 import { INVENTORY_WINDOW_DAYS } from './inventory'
 import { holidaySet } from './availability'
 import { afterResponse, sendGuestEmail, sendTelegram, telegramText } from './notify'
@@ -300,25 +300,24 @@ export const createBooking = async (payload: Payload, input: BookingInput, now =
   if (holds.some((h) => h.qty > BOOKING_LIMITS.unitsPerSkuDay) || holds.reduce((n, h) => n + h.qty, 0) > BOOKING_LIMITS.unitDays)
     return { ok: false, error: 'too_many_units' }
 
-  const req = await createLocalReq({ context: { bookingHold: true } }, payload)
-  const transactionID = await payload.db.beginTransaction()
-  if (!transactionID) throw new Error('Database transactions are required for bookings')
-  req.transactionID = transactionID
+  // D1 has no transactions: take the units first (one atomic batch, src/lib/holds.ts), then create
+  // the booking. If creating it fails, the units go straight back; if the Worker dies in between,
+  // the cron releases holds that have no booking (releaseOrphanHolds).
+  const holdRef = newHoldRef()
+  const failed = await takeHolds(payload, holdRef, holds)
+  if (failed >= 0) return { ok: false, error: 'unavailable', line: lineOf(holds[failed]) }
+  const total = lines.reduce((s, l) => s + l.subtotal, 0)
+  const depositTotal = lines.reduce((s, l) => s + l.deposit, 0)
+  let doc
   try {
-    const failed = await takeHolds(await txFor(payload, req), holds)
-    if (failed >= 0) {
-      await payload.db.rollbackTransaction(transactionID)
-      return { ok: false, error: 'unavailable', line: lineOf(holds[failed]) }
-    }
-    const total = lines.reduce((s, l) => s + l.subtotal, 0)
-    const depositTotal = lines.reduce((s, l) => s + l.deposit, 0)
-    const doc = await payload.create({
+    doc = await payload.create({
       collection: 'bookings',
       overrideAccess: true,
-      req,
+      context: { bookingHold: true },
       depth: 0,
       data: {
         status: 'requested',
+        holdRef,
         holdExpiresAt: new Date(now.getTime() + HOLD_HOURS * 3600_000).toISOString(),
         customerName: input.name,
         phone: input.phone,
@@ -335,15 +334,17 @@ export const createBooking = async (payload: Payload, input: BookingInput, now =
         depositTotal,
       },
     })
-    await payload.db.commitTransaction(transactionID)
-    // Staff Telegram and guest email after the commit; failures are logged, never returned.
-    await afterResponse(async () => {
-      await sendTelegram(payload, telegramText(doc))
-      await sendGuestEmail(payload, doc, 'received')
-    })
-    return { ok: true, code: doc.code!, total, depositTotal }
   } catch (err) {
-    await payload.db.rollbackTransaction(transactionID).catch(() => undefined)
+    // Payload writes a booking in several statements: drop whatever part of it was written, then
+    // give the units back (the ledger makes this a no-op if the cron got there first).
+    await run(payload, `DELETE FROM "bookings" WHERE "hold_ref" = ?`, holdRef).catch(() => 0)
+    await moveInventory(payload, holdRef, 'released').catch((e) => payload.logger.error({ err: e, msg: `release ${holdRef} failed` }))
     throw err
   }
+  // Staff Telegram and guest email after the response; failures are logged, never returned.
+  await afterResponse(async () => {
+    await sendTelegram(payload, telegramText(doc))
+    await sendGuestEmail(payload, doc, 'received')
+  })
+  return { ok: true, code: doc.code!, total, depositTotal }
 }

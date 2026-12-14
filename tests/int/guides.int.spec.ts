@@ -1,6 +1,7 @@
+// @vitest-environment node
 /**
  * Day 6: guides, stops, sitemap, robots, structured data.
- * Runs against DATABASE_URL (migrated). Creates its own fixtures and removes them.
+ * Runs against the local D1 database (migrated, .wrangler/state). Creates its own fixtures and removes them.
  */
 import { getPayload, type Payload } from 'payload'
 import config from '@/payload.config'

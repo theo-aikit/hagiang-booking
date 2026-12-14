@@ -1,11 +1,11 @@
 import type { EmailAdapter } from 'payload'
-import { postgresAdapter } from '@payloadcms/db-postgres'
+import { sqliteD1Adapter } from '@payloadcms/db-d1-sqlite'
 import { resendAdapter } from '@payloadcms/email-resend'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import path from 'path'
 import { buildConfig } from 'payload'
 import { fileURLToPath } from 'url'
-import { getCloudflareContext } from '@opennextjs/cloudflare'
+import { getCloudflareContext, type CloudflareContext } from '@opennextjs/cloudflare'
 
 import { Users } from './collections/Users'
 import { Media } from './collections/Media'
@@ -22,21 +22,30 @@ import { Deposits } from './collections/Deposits'
 import { CommissionStatements } from './collections/CommissionStatements'
 import { Posts } from './collections/Posts'
 import { storagePlugins } from './lib/storage'
-import { workerPg } from './lib/workerPg'
-import { isProductionDeploy } from './lib/env'
+import { isProductionDeploy, onWorkers } from './lib/env'
 import { withApiGuard } from './lib/apiGuard'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
-// On Cloudflare Workers (OpenNext) the database URL comes from the Hyperdrive binding and media goes
-// to R2 through its binding. Everything that runs in Node (Payload CLI, tests, `next dev`, the build,
-// Vercel) keeps using DATABASE_URL and the S3 API (or local disk).
-const onWorkers = typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers'
-const cloudflare = onWorkers ? await getCloudflareContext({ async: true }) : undefined
+// Everything lives on Cloudflare: the database is D1 and media is R2, both through Worker bindings.
+// On Workers (OpenNext) the bindings come from the request context. Everywhere else (Payload CLI,
+// tests, `next dev`, the build) wrangler's getPlatformProxy gives the same bindings: local
+// simulations in .wrangler/state, or the real ones with CLOUDFLARE_REMOTE=true (deploy migrations).
+const cloudflare: CloudflareContext = onWorkers() ? await getCloudflareContext({ async: true }) : await platformProxy()
 // sharp (resizing at upload) is native code and cannot run on Workers; Node keeps it.
-const sharp = onWorkers ? undefined : (await import('sharp')).default
-const databaseUrl = cloudflare ? cloudflare.env.HYPERDRIVE.connectionString : process.env.DATABASE_URL || ''
+const sharp = onWorkers() ? undefined : (await import('sharp')).default
+
+function platformProxy(): Promise<CloudflareContext> {
+  // Hidden from the bundler: wrangler is a dev tool and must never end up in the Worker.
+  return import(/* webpackIgnore: true */ `${'__wrangler'.replaceAll('_', '')}`).then(({ getPlatformProxy }) =>
+    getPlatformProxy({
+      environment: process.env.CLOUDFLARE_ENV || undefined,
+      remoteBindings: process.env.CLOUDFLARE_REMOTE === 'true',
+      persist: process.env.WRANGLER_PERSIST_PATH ? { path: process.env.WRANGLER_PERSIST_PATH } : undefined,
+    }),
+  )
+}
 
 // Payload's default logger (pino-pretty) writes through fs, which Workers do not have.
 const jsonLog =
@@ -110,21 +119,18 @@ export default buildConfig({
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || '',
   typescript: { outputFile: path.resolve(dirname, 'payload-types.ts') },
-  db: postgresAdapter({
-    // On Vercel use Neon's -pooler connection string; keep the per-instance pool small.
-    // On Workers a connection cannot be shared between requests: a fresh client per checkout
-    // (src/lib/workerPg.ts); Hyperdrive does the pooling.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- @types/pg differs between Payload and us
-    pg: cloudflare ? (workerPg as any) : undefined,
-    pool: cloudflare
-      ? { connectionString: databaseUrl }
-      : { connectionString: databaseUrl, max: Number(process.env.DB_POOL_MAX || 5) },
-    // Schema changes always go through migrations (pnpm migrate:create, pnpm migrate).
-    // Set DB_PUSH=true only on a throwaway local DB for quick experiments.
+  // Cloudflare D1 (SQLite). Schema changes always go through migrations (pnpm migrate:create, pnpm migrate);
+  // push stays off unless DB_PUSH=true on a throwaway local database.
+  // D1 has no interactive transactions: inventory moves are atomic D1 batches (src/lib/holds.ts).
+  db: sqliteD1Adapter({
+    binding: cloudflare.env.D1,
     push: process.env.DB_PUSH === 'true',
+    // AUTOINCREMENT: SQLite would otherwise reuse the id of the last deleted row, and inventory skus,
+    // ledger entries and links embed ids (a new room type must never inherit an old one's inventory).
+    autoIncrement: true,
   }),
   sharp,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  logger: cloudflare ? (workersLogger as any) : undefined,
-  plugins: [...storagePlugins(cloudflare?.env.R2)],
+  logger: onWorkers() ? (workersLogger as any) : undefined,
+  plugins: [...storagePlugins(cloudflare.env.R2)],
 })

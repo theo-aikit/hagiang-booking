@@ -15,7 +15,7 @@ export const RoomTypes: CollectionConfig = {
   hooks: {
     afterChange: [
       async ({ doc, req }) => {
-        await syncInventory(req.payload, roomSku(doc.id), doc.active === false ? 0 : doc.quantity, req)
+        await syncInventory(req.payload, roomSku(doc.id), doc.active === false ? 0 : doc.quantity)
       },
     ],
   },

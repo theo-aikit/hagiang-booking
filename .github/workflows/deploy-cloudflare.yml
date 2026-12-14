@@ -1,6 +1,6 @@
 name: Deploy Cloudflare
 
-# Staging on *.workers.dev (Neon Preview branch). Production deploys are added at cutover (#58).
+# Staging on *.workers.dev (its own D1 database and R2 bucket). Production deploys are added at cutover (#58).
 # Runs on: push to main, a PR labelled `deploy-staging` (same-repo branches only), or by hand.
 on:
   push:
@@ -31,18 +31,17 @@ jobs:
       WRANGLER_SEND_METRICS: 'false'
       NEXT_TELEMETRY_DISABLED: '1'
       WORKER: hagiang-booking-staging
-      HYPERDRIVE_NAME: hagiang-staging
+      D1_NAME: hagiang-staging
       R2_BUCKET: hagiang-media-staging
     steps:
       - name: Required secrets are set
         id: req
         env:
-          NEON_PREVIEW_URL: ${{ secrets.NEON_PREVIEW_URL }}
           STAGING_PAYLOAD_SECRET: ${{ secrets.STAGING_PAYLOAD_SECRET }}
           STAGING_CRON_SECRET: ${{ secrets.STAGING_CRON_SECRET }}
         run: |
           missing=0
-          for k in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID NEON_PREVIEW_URL STAGING_PAYLOAD_SECRET STAGING_CRON_SECRET; do
+          for k in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID STAGING_PAYLOAD_SECRET STAGING_CRON_SECRET; do
             if [ -z "${!k}" ]; then echo "::error::GitHub secret $k is not set"; missing=1; fi
           done
           if [ $missing = 1 ] && [ "${{ github.event_name }}" = push ]; then
@@ -74,27 +73,30 @@ jobs:
           if [ -z "$sub" ] || [ "$sub" = null ]; then echo "::error::No workers.dev subdomain: open Workers & Pages once in the Cloudflare dashboard"; exit 1; fi
           echo "url=https://$WORKER.$sub.workers.dev" >> "$GITHUB_OUTPUT"
 
-      - name: Hyperdrive (create once) and R2 bucket (create once)
+      - name: D1 database (create once) and R2 bucket (create once)
         if: steps.req.outputs.ok == 'true'
-        env:
-          NEON_PREVIEW_URL: ${{ secrets.NEON_PREVIEW_URL }}
         run: |
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
-          id=$(curl -sf -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/hyperdrive/configs" \
-            | jq -r --arg n "$HYPERDRIVE_NAME" '.result[] | select(.name == $n) | .id' | head -1)
+          find_id() {
+            curl -sf -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/d1/database?name=$D1_NAME" \
+              | jq -r --arg n "$D1_NAME" '.result[] | select(.name == $n) | .uuid' | head -1
+          }
+          id=$(find_id)
           if [ -z "$id" ]; then
-            pnpm exec wrangler hyperdrive create "$HYPERDRIVE_NAME" --connection-string="$NEON_PREVIEW_URL" > /dev/null
-            id=$(curl -sf -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/hyperdrive/configs" \
-              | jq -r --arg n "$HYPERDRIVE_NAME" '.result[] | select(.name == $n) | .id' | head -1)
+            # Asia-Pacific: the guests and staff are in Vietnam.
+            pnpm exec wrangler d1 create "$D1_NAME" --location apac > /dev/null
+            id=$(find_id)
           fi
-          [ -n "$id" ] || { echo "::error::Hyperdrive config not found or not created"; exit 1; }
-          sed -i "s/HYPERDRIVE_ID_STAGING/$id/" wrangler.jsonc
+          [ -n "$id" ] || { echo "::error::D1 database not found or not created"; exit 1; }
+          sed -i "s/D1_ID_STAGING/$id/" wrangler.jsonc
           pnpm exec wrangler r2 bucket create "$R2_BUCKET" 2>&1 | grep -v -i "already exists" || true
 
       - name: Migrate the staging database
         if: steps.req.outputs.ok == 'true'
         env:
-          DATABASE_URL: ${{ secrets.NEON_PREVIEW_URL }}
+          # Payload CLI on the real D1 through wrangler's remote bindings (src/payload.config.ts).
+          CLOUDFLARE_ENV: staging
+          CLOUDFLARE_REMOTE: 'true'
           PAYLOAD_SECRET: ${{ secrets.STAGING_PAYLOAD_SECRET }}
         run: pnpm migrate
 

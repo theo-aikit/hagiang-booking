@@ -5,14 +5,15 @@ Read README.md, docs/architecture.md and docs/security.md first. Record big deci
 ## Rules
 - Schema changes only through migrations: edit `src/collections/*`, then `pnpm migrate:create <name>`, `pnpm migrate`, `pnpm generate:types`. Never enable DB push against a shared or production DB.
 - Dates for stays and trips are `YYYY-MM-DD` strings in Vietnam time (`src/lib/days.ts`). Never use JS Date local getters for them.
-- Inventory row = one sellable unit-day, keyed by `sku` + `day` (unique). Holding or selling must happen in a single DB transaction that checks `total - held - sold >= qty`.
+- Inventory row = one sellable unit-day, keyed by `sku` + `day` (unique). The database is Cloudflare D1 (no interactive transactions): every `held`/`sold` change goes through `src/lib/holds.ts` as one atomic D1 batch with an `inventory_moves` ledger row; DB triggers enforce `held >= 0, sold >= 0, held + sold <= total` and no new holds on closed days.
 - Public visitors never read `bookings`, `deposits`, `commission-statements`, provider `contact` or `commissionPercent`. Public booking creation goes through a custom route, not the REST collection endpoint.
 - Deposits are paid straight to the partner (partner bank fields + VietQR). The platform does not hold money. Provider `bank` is staff-only; the booking route reveals it to the guest only after staff confirm.
 - Public reads of room types / bus routes are limited to active products of active providers (`activeProductRead`).
-- Inventory rows are created by RoomTypes/BusRoutes `afterChange` hooks (rolling 180 days, `src/lib/inventory.ts`). The daily cron (`/api/cron`, `src/lib/cron.ts`, 00:00 Vietnam time; Vercel Hobby allows one run a day) adds missing days. A Postgres CHECK enforces `held >= 0, sold >= 0, held + sold <= total`.
+- Inventory rows are created by RoomTypes/BusRoutes `afterChange` hooks (rolling 180 days, `src/lib/inventory.ts`). The hourly cron (Worker Cron Trigger → `custom-worker.ts` `scheduled()` → `/api/cron`, `src/lib/cron.ts`) adds missing days and releases orphan holds. A migration that rebuilds `inventory` must recreate its triggers (see `src/migrations/*_inventory_guards.ts`).
 - Bus units: 1 inventory unit = 1 cabin; prices are per cabin (`personsPerCabin` says how many people fit). A round-trip line uses `fareType: round_trip`, `sku` = outbound sku, `startDay` = going date, `endDay` = return date; hold both directions.
 - Booking lines snapshot `commissionPercent` at booking time; commission statements must use the snapshot.
-- Migrations run at build (`vercel.json`), not at runtime. Preview deployments must use a separate Neon branch.
+- Hosting is Cloudflare only (decision 0006): Worker via OpenNext, D1, R2. Migrations run in the deploy workflow (`CLOUDFLARE_REMOTE=true pnpm migrate`), never at runtime. Staging has its own D1 and R2. Locally, wrangler simulates D1/R2 in `.wrangler/state`.
+- D1 allows at most 100 bound variables per statement: chunk raw `IN (...)` lists, and do not bulk-delete large sets through Payload (use `deleteInventory` for inventory).
 - Demo data: names start with `[Mẫu]`, `isDemo: true`.
 
 ## Workflow

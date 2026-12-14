@@ -57,7 +57,7 @@ const nextConfig: NextConfig = {
     return [{ source: '/:path*', headers: securityHeaders }]
   },
   // Packages with Workers-specific builds (https://opennext.js.org/cloudflare/howtos/workerd)
-  serverExternalPackages: ['jose', 'pg-cloudflare'],
+  serverExternalPackages: ['jose'],
   images: {
     localPatterns: [
       {

@@ -1,16 +1,16 @@
+// @vitest-environment node
 /**
  * Day 5: status flow and staff log, expiry cron, inventory window, notifications, commission.
- * Runs against DATABASE_URL (migrated). Creates its own fixtures and removes them.
+ * Runs against the local D1 database (migrated, .wrangler/state). Creates its own fixtures and removes them.
  */
 import { getPayload, type Payload } from 'payload'
 import config from '@/payload.config'
-import { sql } from '@payloadcms/db-postgres'
+import { run } from '@/lib/d1'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createBooking, type BookingInput } from '@/lib/booking'
 import { generateStatements, statementCsv } from '@/lib/commission'
 import { cronAuthorized, expireHolds } from '@/lib/cron'
 import { addDays, todayVN } from '@/lib/days'
-import { txFor } from '@/lib/holds'
 import { extendInventoryWindow } from '@/lib/inventory'
 import { guestEmail, telegramText } from '@/lib/notify'
 
@@ -58,11 +58,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!payload) return
-  const tx = await txFor(payload)
-  await tx.execute(sql`DELETE FROM "commission_statements" WHERE "provider_id" = ${providerId}`)
-  await tx.execute(sql`DELETE FROM "bookings" WHERE "customer_name" = ${NAME}`)
+  await run(payload, `DELETE FROM "commission_statements" WHERE "provider_id" = ?`, providerId)
+  await run(payload, `DELETE FROM "inventory_moves" WHERE "ref" IN (SELECT "hold_ref" FROM "bookings" WHERE "customer_name" = ?)`, NAME)
+  await run(payload, `DELETE FROM "bookings" WHERE "customer_name" = ?`, NAME)
   await payload.delete({ collection: 'room-types', where: { name: { like: TAG } } })
-  await payload.delete({ collection: 'inventory', where: { sku: { equals: sku() } } })
+  await run(payload, `DELETE FROM "inventory" WHERE "sku" = ?`, sku())
   await payload.delete({ collection: 'providers', where: { name: { like: TAG } } })
   await payload.delete({ collection: 'destinations', where: { slug: { like: TAG } } })
   await payload.delete({ collection: 'users', where: { email: { like: TAG } } })
@@ -128,8 +128,7 @@ describe('review fixes', () => {
 
   it('confirming gives the guest a fresh payment window, so the cron does not expire it', async () => {
     const b = await book(7)
-    const tx = await txFor(payload)
-    await tx.execute(sql`UPDATE "bookings" SET "hold_expires_at" = ${new Date(Date.now() - 60_000).toISOString()} WHERE "id" = ${b.id}`)
+    await run(payload, `UPDATE "bookings" SET "hold_expires_at" = ? WHERE "id" = ?`, new Date(Date.now() - 60_000).toISOString(), b.id)
     await step(b.id, 'confirmed_by_staff', 'deposit_pending')
     const after = await payload.findByID({ collection: 'bookings', id: b.id })
     expect(new Date(after.holdExpiresAt!).getTime()).toBeGreaterThan(Date.now() + 23 * 3600_000)
@@ -161,8 +160,7 @@ describe('cron (issue #34)', () => {
     await step(paid.id, 'confirmed_by_staff', 'deposit_pending', 'deposited')
     const fresh = await book(20)
     const past = new Date(Date.now() - 60_000).toISOString()
-    const tx = await txFor(payload)
-    await tx.execute(sql`UPDATE "bookings" SET "hold_expires_at" = ${past} WHERE "id" IN (${unpaid.id}, ${pending.id}, ${paid.id})`)
+    await run(payload, `UPDATE "bookings" SET "hold_expires_at" = ? WHERE "id" IN (?, ?, ?)`, past, unpaid.id, pending.id, paid.id)
     expect((await held(day(20))).held).toBe(3)
 
     const r = await expireHolds(payload)

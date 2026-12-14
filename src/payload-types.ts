@@ -149,6 +149,7 @@ export interface Booking {
   id: number;
   code?: string | null;
   status: 'requested' | 'confirmed_by_staff' | 'deposit_pending' | 'deposited' | 'completed' | 'expired' | 'cancelled';
+  holdRef?: string | null;
   holdExpiresAt?: string | null;
   /**
    * Hệ thống tự cập nhật theo trạng thái đơn. Huỷ / hết hạn nhả chỗ; đã cọc chuyển giữ thành bán.
@@ -800,6 +801,7 @@ export interface PayloadMigration {
 export interface BookingsSelect<T extends boolean = true> {
   code?: T;
   status?: T;
+  holdRef?: T;
   holdExpiresAt?: T;
   inventoryState?: T;
   customerName?: T;

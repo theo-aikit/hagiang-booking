@@ -20,8 +20,8 @@ export const BusRoutes: CollectionConfig = {
           // seatsPerTrip is staff-only; never sync from a doc where it was stripped.
           if (typeof cabin.seatsPerTrip !== 'number') continue
           const total = doc.active === false ? 0 : cabin.seatsPerTrip
-          await syncInventory(req.payload, busSku(doc.id, cabin.kind, 'outbound'), doc.outboundDeparture ? total : 0, req)
-          await syncInventory(req.payload, busSku(doc.id, cabin.kind, 'return'), doc.returnDeparture ? total : 0, req)
+          await syncInventory(req.payload, busSku(doc.id, cabin.kind, 'outbound'), doc.outboundDeparture ? total : 0)
+          await syncInventory(req.payload, busSku(doc.id, cabin.kind, 'return'), doc.returnDeparture ? total : 0)
         }
       },
     ],

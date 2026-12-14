@@ -1,16 +1,16 @@
+// @vitest-environment node
 /**
  * Launch blockers: rate limits and caps on the HTTP API (issue #2), GraphQL off, guest data
- * anonymised after its retention period (issue #9). Runs against DATABASE_URL (migrated).
+ * anonymised after its retention period (issue #9). Runs against the local D1 database (migrated, .wrangler/state).
  */
 import { getPayload, type Payload } from 'payload'
 import config from '@/payload.config'
-import { sql } from '@payloadcms/db-postgres'
+import { run } from '@/lib/d1'
 import { REST_GET, REST_POST } from '@payloadcms/next/routes'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PUBLIC_MAX_LIMIT } from '@/lib/apiGuard'
 import { createBooking } from '@/lib/booking'
 import { addDays, todayVN } from '@/lib/days'
-import { txFor } from '@/lib/holds'
 import { LIMITS } from '@/lib/rateLimit'
 import { ANONYMISED, RETENTION_DAYS, STATUS_NOTE, anonymiseExpiredGuestData } from '@/lib/retention'
 
@@ -50,10 +50,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!payload) return
-  const tx = await txFor(payload)
-  await tx.execute(sql`DELETE FROM "bookings" WHERE "id" IN (SELECT "_parent_id" FROM "bookings_items" WHERE "sku" = ${`room:${roomId}`})`)
+  await run(payload, `DELETE FROM "inventory_moves" WHERE "holds" LIKE ?`, `%"room:${roomId}"%`)
+  await run(payload, `DELETE FROM "bookings" WHERE "id" IN (SELECT "_parent_id" FROM "bookings_items" WHERE "sku" = ?)`, `room:${roomId}`)
   await payload.delete({ collection: 'room-types', where: { name: { like: TAG } } })
-  await payload.delete({ collection: 'inventory', where: { sku: { equals: `room:${roomId}` } } })
+  await run(payload, `DELETE FROM "inventory" WHERE "sku" = ?`, `room:${roomId}`)
   await payload.delete({ collection: 'providers', where: { name: { like: TAG } } })
   await payload.delete({ collection: 'destinations', where: { slug: { like: TAG } } })
 }, 120_000)
@@ -103,7 +103,7 @@ describe('HTTP API guard (issue #2)', () => {
     const { createHash } = await import('node:crypto')
     const key = `${LIMITS.publicApiIp.name}:${createHash('sha256').update(`${process.env.PAYLOAD_SECRET ?? ''}:${LIMITS.publicApiIp.name}:${ip}`).digest('hex')}`
     const windowStart = new Date(Math.floor(Date.now() / 1000 / LIMITS.publicApiIp.windowSeconds) * LIMITS.publicApiIp.windowSeconds * 1000)
-    await (await txFor(payload)).execute(sql`INSERT INTO "rate_limits" ("key", "window_start", "count") VALUES (${key}, ${windowStart.toISOString()}, ${count})`)
+    await run(payload, `INSERT INTO "rate_limits" ("key", "window_start", "count") VALUES (?, ?, ?)`, key, windowStart.toISOString(), count)
   }
 
   it('rate limits anonymous reads per IP', async () => {
