@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { cabinFare, cabinsNeeded, quoteBus, tripLegs } from '@/lib/bus'
 import { parseBusSearch } from '@/site/busSearch'
 import { href, switchPath } from '@/site/i18n'
@@ -158,5 +158,52 @@ describe('language switch paths', () => {
     expect(switchPath('/homestay/a', 'en')).toBe('/en/homestay/a')
     expect(switchPath('/en', 'vi')).toBe('/')
     expect(switchPath('/', 'en')).toBe('/en')
+  })
+})
+
+describe('deployment environment (Cloudflare, #56)', () => {
+  const saved = { ...process.env }
+  const restore = () => {
+    for (const k of ['APP_ENV', 'VERCEL_ENV', 'TURNSTILE_SECRET_KEY'] as const) {
+      if (saved[k] === undefined) delete process.env[k]
+      else process.env[k] = saved[k]
+    }
+  }
+  afterEach(restore)
+
+  it('APP_ENV wins over VERCEL_ENV; staging counts as preview; unset in Node is development', async () => {
+    const { appEnv } = await import('@/lib/env')
+    delete process.env.APP_ENV
+    delete process.env.VERCEL_ENV
+    expect(appEnv()).toBe('development')
+    process.env.VERCEL_ENV = 'production'
+    expect(appEnv()).toBe('production')
+    process.env.APP_ENV = 'staging'
+    expect(appEnv()).toBe('preview')
+    process.env.APP_ENV = 'production'
+    expect(appEnv()).toBe('production')
+  })
+
+  it('a Worker with no APP_ENV counts as production (fails closed)', async () => {
+    const { appEnv } = await import('@/lib/env')
+    delete process.env.APP_ENV
+    delete process.env.VERCEL_ENV
+    const desc = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Cloudflare-Workers' }, configurable: true })
+    try {
+      expect(appEnv()).toBe('production')
+    } finally {
+      if (desc) Object.defineProperty(globalThis, 'navigator', desc)
+    }
+  })
+
+  it('Turnstile without a secret refuses on production (APP_ENV) and allows on staging', async () => {
+    const { verifyTurnstile } = await import('@/lib/turnstile')
+    delete process.env.TURNSTILE_SECRET_KEY
+    delete process.env.VERCEL_ENV
+    process.env.APP_ENV = 'production'
+    expect(await verifyTurnstile('x', '1.2.3.4')).toBe(false)
+    process.env.APP_ENV = 'staging'
+    expect(await verifyTurnstile('x', '1.2.3.4')).toBe(true)
   })
 })

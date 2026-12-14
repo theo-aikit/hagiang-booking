@@ -8,10 +8,9 @@
  */
 import { expect, request as pwRequest, test, type APIRequestContext, type Page } from '@playwright/test'
 import { getPayload } from 'payload'
-import { sql } from '@payloadcms/db-postgres'
 import config from '../../src/payload.config.js'
 import { addDays, todayVN } from '../../src/lib/days.js'
-import { txFor } from '../../src/lib/holds.js'
+import { run } from '../../src/lib/d1.js'
 import { seedTestUser, testUser } from '../helpers/seedUser'
 
 const BASE = 'http://localhost:3000'
@@ -27,7 +26,7 @@ const phone = () => `09${String(Date.now()).slice(-8)}`
 test.beforeAll(async () => {
   const payload = await getPayload({ config })
   // Booking requests are rate limited per IP (10/hour) and every local request shares one IP.
-  await (await txFor(payload)).execute(sql`DELETE FROM "rate_limits"`)
+  await run(payload, `DELETE FROM "rate_limits"`)
   const route = (await payload.find({ collection: 'bus-routes', where: { name: { like: '[Mẫu]' } }, sort: 'id', limit: 1, depth: 0 })).docs[0]
   const providers = await payload.find({
     collection: 'providers',

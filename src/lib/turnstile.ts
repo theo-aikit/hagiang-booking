@@ -1,15 +1,17 @@
 /**
  * Cloudflare Turnstile check for public forms.
  * TURNSTILE_SECRET_KEY unset: skipped in development and previews, refused in production
- * (VERCEL_ENV=production), so launching without the key fails closed.
+ * (APP_ENV/VERCEL_ENV=production, or a Worker with neither set), so launching without the key fails closed.
  */
+import { isProductionDeploy } from './env'
+
 export const turnstileEnabled = () => Boolean(process.env.TURNSTILE_SECRET_KEY)
 
 export const TURNSTILE_ACTION = 'book'
 
 export const verifyTurnstile = async (token: unknown, ip: string, hostname?: string): Promise<boolean> => {
   const secret = process.env.TURNSTILE_SECRET_KEY
-  if (!secret) return process.env.VERCEL_ENV !== 'production'
+  if (!secret) return !isProductionDeploy()
   if (typeof token !== 'string' || !token || token.length > 2048) return false
   const body = new URLSearchParams({ secret, response: token })
   if (ip !== 'unknown') body.set('remoteip', ip)

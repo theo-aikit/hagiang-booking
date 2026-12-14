@@ -8,5 +8,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
     include: ['tests/int/**/*.int.spec.ts'],
+    // One file at a time: every file opens the same local D1 (SQLite) through wrangler.
+    fileParallelism: false,
   },
 })

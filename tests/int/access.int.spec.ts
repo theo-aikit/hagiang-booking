@@ -1,7 +1,9 @@
+// @vitest-environment node
 /**
  * Security regression tests: what anonymous visitors and staff may read or change.
- * Runs against DATABASE_URL (migrated). Creates its own fixtures and removes them.
+ * Runs against the local D1 database (migrated, .wrangler/state). Creates its own fixtures and removes them.
  */
+import { deleteInventory } from '@/lib/d1'
 import { getPayload, type Payload } from 'payload'
 import config from '@/payload.config'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -73,7 +75,7 @@ afterAll(async () => {
   if (!payload) return
   await payload.delete({ collection: 'bookings', id: bookingId })
   await payload.delete({ collection: 'room-types', where: { name: { like: TAG } } })
-  await payload.delete({ collection: 'inventory', where: { sku: { in: roomSkus } } })
+  await deleteInventory(payload, roomSkus)
   await payload.delete({ collection: 'providers', where: { name: { like: TAG } } })
   await payload.delete({ collection: 'destinations', where: { slug: { like: TAG } } })
   await payload.delete({ collection: 'users', where: { email: { like: TAG } } })
@@ -294,7 +296,7 @@ describe('bus routes stay private where needed', () => {
   }, 120_000)
   afterAll(async () => {
     await payload.delete({ collection: 'bus-routes', where: { name: { like: TAG } } })
-    await payload.delete({ collection: 'inventory', where: { sku: { in: busSkus } } })
+    await deleteInventory(payload, busSkus)
   }, 120_000)
 
   it('hides seats per trip from anonymous visitors', async () => {
@@ -386,9 +388,9 @@ describe('guest booking routes keep other data private', () => {
     otherCode = (await b.json()).code
   }, 120_000)
   afterAll(async () => {
-    const { txFor } = await import('@/lib/holds')
-    const { sql } = await import('@payloadcms/db-postgres')
-    await (await txFor(payload)).execute(sql`DELETE FROM "bookings" WHERE "customer_name" = 'Khách riêng tư'`)
+    const { run } = await import('@/lib/d1')
+    await run(payload, `DELETE FROM "inventory_moves" WHERE "ref" IN (SELECT "hold_ref" FROM "bookings" WHERE "customer_name" = 'Khách riêng tư')`)
+    await run(payload, `DELETE FROM "bookings" WHERE "customer_name" = 'Khách riêng tư'`)
   }, 120_000)
 
   it('the booking route answers with the new code and totals only', async () => {

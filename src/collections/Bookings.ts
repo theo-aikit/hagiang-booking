@@ -1,8 +1,7 @@
 import { randomInt } from 'node:crypto'
 import { APIError, type CollectionAfterChangeHook, type CollectionBeforeChangeHook, type CollectionBeforeDeleteHook, type CollectionConfig } from 'payload'
 import { isAdmin, isStaff } from '../lib/access'
-import { sql } from '@payloadcms/db-postgres'
-import { holdsToSold, inTransaction, lineHolds, mergeHolds, releaseHolds, releaseSold, txFor, type Hold, type HoldLine } from '../lib/holds'
+import { ledgerState, lineHolds, mergeHolds, recordTransition, TransitionConflict, type Hold, type HoldLine } from '../lib/holds'
 import { afterResponse, sendGuestEmail } from '../lib/notify'
 import { busSku, roomSku } from '../lib/sku'
 import { isValidDay, validateDay } from '../lib/validate'
@@ -122,7 +121,10 @@ const checkItems: CollectionBeforeChangeHook = async ({ data, originalDoc, opera
  * Keep inventory in step with the booking status (issue #8):
  * cancelled/expired gives units back, deposited/completed turns held units into sold ones.
  * `inventoryState` is owned by this hook; values sent by clients are ignored.
- * Runs inside the operation's transaction, so the counters and the booking change together.
+ * The counters move in one atomic D1 batch keyed in the `inventory_moves` ledger (src/lib/holds.ts),
+ * so two concurrent status changes (staff + expiry cron) cannot both release or sell the same units.
+ * The ledger is the truth: if a booking save failed after its units moved, the next save picks the
+ * state up from the ledger instead of moving them again.
  */
 /** Hours the guest has to pay the deposit, counted from staff confirmation or the deposit request. */
 export const PAY_WINDOW_HOURS = 24
@@ -146,17 +148,15 @@ const syncInventory: CollectionBeforeChangeHook = async ({ data, originalDoc, op
   if (operation === 'create') {
     if (data.status && data.status !== 'requested')
       throw new APIError('Đơn mới phải bắt đầu ở "Mới gửi yêu cầu", rồi chuyển từng bước.', 400, undefined, true)
-    data.inventoryState = req.context?.bookingHold === true ? 'held' : 'none'
+    // Only the booking route holds units, and it takes them before creating the booking (holdRef).
+    const held = req.context?.bookingHold === true && typeof data.holdRef === 'string'
+    if (!held) data.holdRef = null
+    data.inventoryState = held ? 'held' : 'none'
     return data
   }
-  if (!(await inTransaction(req.payload, req))) throw new Error('Booking updates must run in a transaction')
-  const tx = await txFor(req.payload, req)
-  // Lock the booking row and read the state under the lock, so two concurrent status changes
-  // (staff + expiry cron) cannot both release or sell the same units.
-  const locked = await tx.execute(sql`SELECT "status", "inventory_state" FROM "bookings" WHERE "id" = ${originalDoc?.id} FOR UPDATE`)
-  const row = locked.rows[0] as { status?: string; inventory_state?: string } | undefined
-  const before = (row?.inventory_state ?? 'none') as InventoryState
-  const fromStatus = row?.status ?? (originalDoc?.status as string)
+  const ref = (originalDoc?.holdRef as string | null | undefined) ?? null
+  const before: InventoryState = ref ? (await ledgerState(req.payload, ref)).state : ((originalDoc?.inventoryState ?? 'none') as InventoryState)
+  const fromStatus = originalDoc?.status as string
   const status = (data.status ?? fromStatus) as string
   if (status !== fromStatus) {
     if (!(STATUS_FLOW[fromStatus] ?? []).includes(status))
@@ -188,12 +188,19 @@ const syncInventory: CollectionBeforeChangeHook = async ({ data, originalDoc, op
     throw new APIError('Đơn đang giữ chỗ: không sửa ngày, số lượng hay sản phẩm. Hãy huỷ đơn và tạo đơn mới.', 400, undefined, true)
   if (before === 'released' && !RELEASE_STATUSES.has(status))
     throw new APIError('Đơn đã nhả chỗ, không mở lại được. Hãy tạo đơn mới.', 400, undefined, true)
-  if (RELEASE_STATUSES.has(status) && (before === 'held' || before === 'sold')) {
-    await (before === 'held' ? releaseHolds : releaseSold)(tx, oldHolds)
-    next = 'released'
-  } else if (SOLD_STATUSES.has(status) && before === 'held') {
-    await holdsToSold(tx, oldHolds)
-    next = 'sold'
+  if (status !== fromStatus) {
+    // Status change and inventory move in one D1 batch; a concurrent change from the same status
+    // (staff and the expiry cron) loses here and writes nothing.
+    const inventory = RELEASE_STATUSES.has(status) ? 'released' : SOLD_STATUSES.has(status) ? 'sold' : null
+    try {
+      next = await recordTransition(req.payload, { bookingId: Number(originalDoc?.id), from: fromStatus, to: status, ref, inventory, fallback: before })
+    } catch (err) {
+      if (err instanceof TransitionConflict)
+        throw new APIError('Đơn vừa được cập nhật ở nơi khác (nhân viên khác hoặc cron hết hạn). Tải lại trang rồi thử lại.', 409, undefined, true)
+      throw err
+    }
+    if (SOLD_STATUSES.has(status) && ref && next !== 'sold')
+      throw new APIError('Đơn đã nhả chỗ nên không chuyển sang đã cọc được. Hãy tạo đơn mới.', 409, undefined, true)
   }
   data.inventoryState = next
   return data
@@ -223,8 +230,10 @@ const emailOnDepositPending: CollectionAfterChangeHook = async ({ doc, previousD
 
 /** Deleting a booking that still holds or sold units would leak them: cancel it first. */
 const refuseDeleteWithUnits: CollectionBeforeDeleteHook = async ({ id, req }) => {
-  const b = await req.payload.findByID({ collection: 'bookings', id, depth: 0, overrideAccess: true, req, select: { inventoryState: true } })
-  if (b.inventoryState === 'held' || b.inventoryState === 'sold')
+  const b = await req.payload.findByID({ collection: 'bookings', id, depth: 0, overrideAccess: true, req, select: { inventoryState: true, holdRef: true } })
+  // The ledger is the truth; the mirror on the booking can lag after a failed save.
+  const state = b.holdRef ? (await ledgerState(req.payload, b.holdRef)).state : b.inventoryState
+  if (state === 'held' || state === 'sold')
     throw new APIError('Đơn còn giữ hoặc đã bán chỗ. Chuyển sang "Đã hủy" trước khi xoá.', 400, undefined, true)
 }
 
@@ -259,6 +268,8 @@ export const Bookings: CollectionConfig = {
       options: [...BOOKING_STATUSES],
       admin: { position: 'sidebar' },
     },
+    // Key of this booking's moves in the inventory_moves ledger (src/lib/holds.ts). Set by the booking route only.
+    { name: 'holdRef', type: 'text', unique: true, access: { update: () => false }, admin: { hidden: true } },
     { name: 'holdExpiresAt', type: 'date', admin: { position: 'sidebar', date: { pickerAppearance: 'dayAndTime' } } },
     {
       name: 'inventoryState',

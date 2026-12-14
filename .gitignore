@@ -48,3 +48,9 @@ node_modules/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# cloudflare
+/.open-next/
+/.wrangler/
+.dev.vars*
+!.dev.vars.example

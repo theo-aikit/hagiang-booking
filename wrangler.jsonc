@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Production. Deploys only from the GitHub Actions `deploy` workflow (main), never by hand.
+  "name": "hagiang-booking",
+  "main": "custom-worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "observability": { "enabled": true },
+  "vars": { "APP_ENV": "production" },
+  // Cloudflare D1 (SQLite). The deploy workflow replaces the placeholder id with the real one
+  // (`wrangler d1 list`). Locally (dev, tests, Payload CLI) wrangler simulates it in .wrangler/state.
+  "d1_databases": [{ "binding": "D1", "database_name": "hagiang", "database_id": "D1_ID_PRODUCTION" }],
+  "r2_buckets": [{ "binding": "R2", "bucket_name": "hagiang-media" }],
+  // next/image optimisation through Cloudflare Images (OpenNext picks up the IMAGES binding).
+  "images": { "binding": "IMAGES" },
+  // Hourly (custom-worker.ts scheduled()): expire unpaid holds, extend the inventory window, purge old rate limits.
+  "triggers": { "crons": ["0 * * * *"] },
+
+  "env": {
+    // Staging on *.workers.dev: its own D1 database and R2 bucket, noindex, Turnstile optional.
+    "staging": {
+      "name": "hagiang-booking-staging",
+      "vars": { "APP_ENV": "staging", "SITE_NOINDEX": "true" },
+      "d1_databases": [{ "binding": "D1", "database_name": "hagiang-staging", "database_id": "D1_ID_STAGING" }],
+      "r2_buckets": [{ "binding": "R2", "bucket_name": "hagiang-media-staging" }],
+      "images": { "binding": "IMAGES" },
+      "triggers": { "crons": ["0 * * * *"] }
+    }
+  }
+}

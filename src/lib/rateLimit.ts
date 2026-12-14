@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { sql } from '@payloadcms/db-postgres'
 import type { Payload } from 'payload'
-import { txFor } from './holds'
+import { all, NOW } from './d1'
+import { onWorkers } from './env'
 
 export type Limit = { name: string; max: number; windowSeconds: number }
 
@@ -26,33 +26,40 @@ const hashKey = (limit: Limit, value: string) =>
 
 /**
  * Count one hit and say whether it is still within the limit (fixed window, one atomic upsert).
- * Works across serverless instances because the counter lives in Postgres.
+ * Works across Worker instances because the counter lives in D1.
  */
 export const hit = async (payload: Payload, limit: Limit, value: string, now = new Date()): Promise<boolean> => {
   const windowStart = new Date(Math.floor(now.getTime() / 1000 / limit.windowSeconds) * limit.windowSeconds * 1000)
   const key = hashKey(limit, value)
-  const res = await (await txFor(payload)).execute(sql`
-    INSERT INTO "rate_limits" ("key", "window_start", "count")
-    VALUES (${key}, ${windowStart.toISOString()}, 1)
-    ON CONFLICT ("key") DO UPDATE SET
-      "count" = CASE WHEN "rate_limits"."window_start" < EXCLUDED."window_start" THEN 1 ELSE "rate_limits"."count" + 1 END,
-      "window_start" = greatest("rate_limits"."window_start", EXCLUDED."window_start"),
-      "updated_at" = now()
-    RETURNING "count"`)
-  const count = Number((res.rows[0] as { count: string | number }).count)
+  // Payload stores dates as ISO strings, so window starts compare as text.
+  const rows = await all<{ count: number }>(
+    payload,
+    `INSERT INTO "rate_limits" ("key", "window_start", "count", "updated_at", "created_at")
+     VALUES (?1, ?2, 1, ${NOW}, ${NOW})
+     ON CONFLICT ("key") DO UPDATE SET
+       "count" = CASE WHEN "rate_limits"."window_start" < excluded."window_start" THEN 1 ELSE "rate_limits"."count" + 1 END,
+       "window_start" = max("rate_limits"."window_start", excluded."window_start"),
+       "updated_at" = ${NOW}
+     RETURNING "count"`,
+    key,
+    windowStart.toISOString(),
+  )
+  const count = Number(rows[0]?.count)
   return count <= limit.max
 }
 
 /**
- * Client IP for rate limiting. Assumes Vercel is the edge: Vercel sets x-real-ip and
- * x-vercel-forwarded-for itself and overwrites what the client sent. If Cloudflare proxies the
- * site, set TRUST_CF_CONNECTING_IP=true so every visitor is not counted as a Cloudflare edge IP.
- * IPv6 addresses are keyed on their /64, since one client usually owns a whole /64.
+ * Client IP for rate limiting. On Cloudflare Workers only `cf-connecting-ip` counts: Cloudflare sets
+ * it to the connecting client and overwrites what the client sent, while any other header
+ * (x-real-ip, x-forwarded-for) comes straight from the client and could be used to dodge the limits.
+ * In Node (tests, `next start`) the usual proxy headers are read; TRUST_CF_CONNECTING_IP=true makes
+ * Node trust `cf-connecting-ip` too. IPv6 addresses are keyed on their /64, since one client usually
+ * owns a whole /64.
  */
 export const clientIp = (headers: Headers): string => {
-  // x-real-ip first: Vercel overwrites it with the connecting client's address.
-  const raw =
-    (process.env.TRUST_CF_CONNECTING_IP === 'true' ? headers.get('cf-connecting-ip') : null) ||
+  const raw = onWorkers()
+    ? headers.get('cf-connecting-ip') || ''
+    : (process.env.TRUST_CF_CONNECTING_IP === 'true' ? headers.get('cf-connecting-ip') : null) ||
     headers.get('x-real-ip') ||
     headers.get('x-vercel-forwarded-for')?.split(',')[0] ||
     headers.get('x-forwarded-for')?.split(',')[0] ||

@@ -4,14 +4,15 @@
 
 ## Tổng quan
 
-Một ứng dụng Next.js 16 duy nhất chạy trên Vercel, gồm:
+Một ứng dụng Next.js 16 duy nhất chạy trên Cloudflare Workers (OpenNext, `custom-worker.ts`), gồm:
 
 - **Web khách**: tiếng Việt ở `/` (`src/app/(vi)`), tiếng Anh ở `/en` (`src/app/(en)/en`). Hai nhóm là hai root layout riêng để `<html lang>` đúng; file route chỉ gọi view dùng chung trong `src/site/` (`views/`, `i18n.ts`, `data.ts`). Giao diện dùng Tailwind CSS 4 và shadcn/ui (`src/site/components/ui/`), xem `docs/decisions/0004-tailwind-va-shadcn.md`. Đã có: danh sách homestay lọc theo chặng, trang chi tiết với lịch giá theo ngày và form tính giá. Xe khách (Ngày 3): danh sách chuyến theo ngày ở `/xe-khach` và `/en/bus` (một chiều hoặc khứ hồi, số người, loại cabin, sắp xếp theo giờ hoặc giá) và trang tuyến `/xe-khach/<id>` (loại cabin, điểm đón, lịch giá theo chiều). Giỏ hàng và tra cứu đơn (Ngày 4). Cẩm nang và trang chặng (Ngày 6, xem dưới).
 - `src/site/data.ts` luôn đọc với quyền khách (`overrideAccess: false`, không có user), nên nhân viên đang đăng nhập vẫn thấy đúng trang khách thấy.
 - **Route công khai** (`src/app/(public-api)`): `GET /api/availability/rooms?ids=1,2&from=&to=` trả giá và số chỗ còn lại theo đêm; `GET /api/availability/bus?ids=1,2&direction=outbound|return&from=&to=` trả giá một chiều mỗi cabin và số cabin còn lại theo ngày khởi hành.
 - **Payload CMS 3** (`src/app/(payload)`): trang `/admin` cho nhân viên và REST/GraphQL API ở `/api`.
-- **PostgreSQL** (Neon, Singapore): toàn bộ dữ liệu. Schema chỉ đổi qua migration.
-- **Cloudflare R2**: ảnh, qua `@payloadcms/storage-s3`.
+- **Cloudflare D1** (SQLite): toàn bộ dữ liệu, qua binding `D1` (`@payloadcms/db-d1-sqlite`). Schema chỉ đổi qua migration. D1 không có transaction tương tác: xem "Tồn chỗ" bên dưới.
+- **Cloudflare R2**: ảnh, qua binding `R2` (`@payloadcms/storage-r2`), app tự phục vụ ở `/api/media/file/...`.
+- Ở máy (CLI, test, `next dev`, build) các binding là bản giả lập của wrangler (`getPlatformProxy`, `src/payload.config.ts`).
 
 ## Cẩm nang, trang chặng và SEO (Ngày 6)
 
@@ -19,7 +20,7 @@ Một ứng dụng Next.js 16 duy nhất chạy trên Vercel, gồm:
 - Trang chặng: `/chang/<mã>` và `/en/stops/<mã>`, mã lấy từ `destinations.areas` của Hà Giang (thêm trường `summary` để giới thiệu). Trang có giới thiệu, homestay ở chặng, bài cẩm nang của chặng và đường tới các chặng khác.
 - Metadata (`src/site/meta.ts`): mọi trang có tiêu đề, mô tả, canonical, hreflang vi/en/x-default và Open Graph. Ảnh OG mặc định `public/og.png`; homestay và bài viết dùng ảnh của chính nó nếu có. Trang từ dữ liệu mẫu (`isDemo`) có `noindex`. Giỏ hàng và tra cứu luôn `noindex`.
 - Dữ liệu có cấu trúc (`src/site/components/JsonLd.tsx`): `LodgingBusiness` cho homestay (chỉ trường công khai: tên, mô tả, ảnh, địa chỉ, toạ độ, khoảng giá, tiện nghi), `Article` cho bài viết, `BreadcrumbList` cho homestay, bài viết và trang chặng.
-- `sitemap.xml` (`src/app/sitemap.ts`): trang chủ, xe khách, cẩm nang, các chặng, homestay và tuyến xe đang hoạt động, bài đã xuất bản, cả hai ngôn ngữ kèm hreflang; bỏ dữ liệu mẫu. `robots.txt` chặn `/admin`, `/api/`, giỏ hàng, tra cứu. Bản Preview trên Vercel (`VERCEL_ENV` khác `production`): robots chặn tất cả, sitemap rỗng, mọi trang `noindex`.
+- `sitemap.xml` (`src/app/sitemap.ts`): trang chủ, xe khách, cẩm nang, các chặng, homestay và tuyến xe đang hoạt động, bài đã xuất bản, cả hai ngôn ngữ kèm hreflang; bỏ dữ liệu mẫu. `robots.txt` chặn `/admin`, `/api/`, giỏ hàng, tra cứu. Bản staging (`APP_ENV=staging` trong `wrangler.jsonc`) hoặc `SITE_NOINDEX=true`: robots chặn tất cả, sitemap rỗng, mọi trang `noindex`.
 - `NEXT_PUBLIC_SITE_URL` là gốc của canonical, hreflang, sitemap và OG: phải đúng domain thật ở Production.
 
 ## Luồng đặt chỗ (request-to-book)
@@ -32,13 +33,13 @@ Một ứng dụng Next.js 16 duy nhất chạy trên Vercel, gồm:
 - Nội dung chuyển khoản VietQR = mã đơn bỏ dấu gạch (ví dụ `HGCBUB57F9`), vì app ngân hàng hay bỏ ký tự đặc biệt.
 
 1. Khách chọn phòng / vé, gửi yêu cầu kèm tên và số điện thoại.
-2. Hệ thống giữ chỗ (`inventory.held += qty`) trong một transaction, tạo đơn `requested` có `holdExpiresAt`, trả mã đơn (`HG-HT`, `HG-XC`, `HG-CB`).
+2. Hệ thống giữ chỗ (`inventory.held += qty`) bằng một batch D1 nguyên tử, rồi tạo đơn `requested` có `holdRef` và `holdExpiresAt`, trả mã đơn (`HG-HT`, `HG-XC`, `HG-CB`).
 3. Nhân viên gọi hoặc nhắn Zalo xác nhận, chuyển đơn sang `confirmed_by_staff`, rồi `deposit_pending`.
 4. Lúc này khách mới thấy mã VietQR của **từng đối tác** trong đơn và chuyển cọc thẳng cho đối tác. Sàn không giữ tiền.
 5. Nhân viên kiểm tra với đối tác, ghi `deposits`, chuyển đơn sang `deposited` (`held -= qty`, `sold += qty`).
 6. Sau chuyến đi: `completed`. Hoa hồng tính theo `commissionPercent` đã chốt trên từng dòng đơn.
 
-Đơn quá `holdExpiresAt` chưa cọc: cron chuyển `expired` và nhả `held`. Với cron mỗi ngày, đơn quá hạn có thể giữ chỗ thêm tới 24 giờ; nhân viên huỷ tay nếu cần nhả sớm.
+Đơn quá `holdExpiresAt` chưa cọc: cron (mỗi giờ) chuyển `expired` và nhả `held`.
 
 ### Nhân viên xử lý đơn (Ngày 5)
 
@@ -48,7 +49,7 @@ Một ứng dụng Next.js 16 duy nhất chạy trên Vercel, gồm:
 - Giá, cọc, % hoa hồng và tổng tiền trên đơn chỉ admin sửa được.
 - Trang danh sách đơn trong admin có ô đếm đơn đang mở theo trạng thái (bấm để lọc, sắp theo hạn giữ chỗ) và cảnh báo đơn hết hạn giữ chỗ trong 3 giờ tới (`src/admin/BookingQueue.tsx`).
 - Đơn mới: gửi Telegram vào nhóm nhân viên và email "đã nhận yêu cầu" cho khách (nếu có email). Đơn sang `deposit_pending`: email nhắc khách mở trang tra cứu để xem VietQR. Gửi sau khi trả phản hồi (`after()`), lỗi gửi chỉ ghi log, không làm hỏng đơn (`src/lib/notify.ts`).
-- Cron `GET /api/cron` mỗi ngày lúc 0 giờ giờ Việt Nam (`vercel.json`: `0 17 * * *` UTC, vì gói Vercel Hobby chỉ cho chạy cron mỗi ngày một lần và chạy trễ trong khoảng một giờ; lên Pro thì đổi về `0 * * * *`) (`src/lib/cron.ts`): hết hạn đơn chưa cọc quá `holdExpiresAt` (qua hook nên tự nhả chỗ), gia hạn cửa sổ tồn chỗ 180 ngày (chỉ thêm ngày còn thiếu), xoá `rate_limits` cũ hơn 2 ngày. Chạy lại nhiều lần không sao.
+- Cron mỗi giờ: Cron Trigger của Worker (`wrangler.jsonc`, `0 * * * *`) gọi `scheduled()` trong `custom-worker.ts`, hàm này gọi `GET /api/cron` với `CRON_SECRET` (`src/lib/cron.ts`): hết hạn đơn chưa cọc quá `holdExpiresAt` (qua hook nên tự nhả chỗ), trả các chỗ giữ không có đơn (quá 15 phút), gia hạn cửa sổ tồn chỗ 180 ngày (chỉ thêm ngày còn thiếu), xoá `rate_limits` cũ hơn 2 ngày, ẩn danh dữ liệu khách quá hạn lưu. Chạy lại nhiều lần không sao.
 - Bảng kê hoa hồng (`src/lib/commission.ts`): nút "Tạo bảng kê" theo tháng trên danh sách `commission-statements`. Chỉ tính đơn `completed`; dòng thuộc tháng của ngày bắt đầu (`startDay`); dùng `commissionPercent` đã chốt trên dòng đơn. Bảng kê `draft` được tính lại, `sent`/`paid` giữ nguyên; nếu bảng kê đã gửi không còn khớp (đơn hoàn thành muộn) thì nút báo để lập bảng kê bổ sung. Tải CSV từng bảng kê để gửi đối tác.
 
 ```
@@ -61,8 +62,14 @@ requested → confirmed_by_staff → deposit_pending → deposited → completed
 - Một dòng `inventory` = một đơn vị bán được trong một ngày, khoá bởi `(sku, day)`.
 - `sku`: `room:<roomTypeId>` hoặc `bus:<routeId>:<cabin>:<outbound|return>`.
 - Hook `afterChange` của loại phòng / tuyến xe tạo sẵn 180 ngày tới và cập nhật `total`. Cron mỗi ngày thêm các ngày còn thiếu để cửa sổ luôn đủ 180 ngày.
-- Postgres CHECK đảm bảo `held >= 0`, `sold >= 0`, `held + sold <= total`.
-- Mọi thay đổi `held`/`sold` phải nằm trong một transaction có kiểm tra `total - held - sold >= qty` (route đặt chỗ, Ngày 4).
+- Trigger trong D1 (migration `inventory_guards`) đảm bảo `held >= 0`, `sold >= 0`, `held + sold <= total`, và không giữ thêm chỗ vào ngày `closed`. Trigger thay cho CHECK vì SQLite không thêm được CHECK vào bảng có sẵn.
+- D1 không có transaction tương tác. Mọi thay đổi `held`/`sold` đi qua `src/lib/holds.ts`, mỗi lần là **một batch D1** (lỗi một câu thì cả batch huỷ) gồm một dòng trong sổ `inventory_moves` và các câu cập nhật bộ đếm:
+  - `hold`: giữ chỗ cho đơn mới, khoá là `holdRef` của đơn (tạo trước khi tạo đơn).
+  - `leave_held`: chỗ đang giữ thành đã bán (cọc) hoặc được nhả (huỷ, hết hạn).
+  - `leave_sold`: chỗ đã bán được nhả (huỷ sau khi cọc).
+  - Khoá chính `(ref, move)` làm mỗi việc chỉ xảy ra một lần: hai lần huỷ cùng lúc, hay huỷ đúng lúc ghi cọc, thì batch thứ hai hỏng ở khoá và không ghi gì. Sổ là nguồn sự thật cho trạng thái tồn chỗ của đơn; `bookings.inventoryState` chỉ để admin xem.
+  - Mỗi lần đổi trạng thái đơn ghi một dòng `booking_transitions` (khoá `booking_id, from_status`) trong cùng batch với việc chuyển tồn chỗ. Luồng trạng thái không có vòng nên mỗi trạng thái chỉ rời đi một lần: nhân viên ghi cọc đúng lúc cron cho hết hạn thì chỉ một bên thắng, bên kia báo "Đơn vừa được cập nhật ở nơi khác" và không ghi gì. Lưu đơn hỏng sau batch thì lần lưu lại cùng trạng thái sẽ hoàn tất mà không chuyển chỗ lần nữa.
+  - Tạo đơn hỏng sau khi đã giữ chỗ: route trả chỗ ngay; Worker chết giữa chừng: cron trả sau 15 phút (`releaseOrphanHolds`).
 - `inventory` chỉ nhân viên đọc được. Trang web và `GET /api/availability/rooms` chỉ trả số chỗ còn đặt được (`total - held - sold`, 0 nếu `closed` hoặc chưa có dòng), không lộ `held`/`sold`/`total`. Số chỗ hiển thị bị chặn ở 5 ("còn 5+"), và `room-types.quantity` chỉ nhân viên đọc được, để khách không suy ra được số đã giữ và đã bán. Mỗi lần hỏi tối đa 20 loại phòng và 62 đêm, từ hôm nay tới hết cửa sổ 180 ngày (`src/lib/availability.ts`).
 
 ## Giá

@@ -1,27 +1,12 @@
-import { s3Storage } from '@payloadcms/storage-s3'
+import { r2Storage } from '@payloadcms/storage-r2'
+import type { Plugin } from 'payload'
 
-/** Cloudflare R2 through the S3 API. Disabled (local disk) when R2_BUCKET is not set. */
-export const storagePlugins = () => [
-  s3Storage({
-    enabled: Boolean(process.env.R2_BUCKET),
-    collections: {
-      media: {
-        disablePayloadAccessControl: true,
-        generateFileURL: ({ filename, prefix }) => {
-          const key = prefix ? `${prefix}/${filename}` : filename
-          return `${process.env.R2_PUBLIC_URL}/${key}`
-        },
-      },
-    },
-    bucket: process.env.R2_BUCKET || '',
-    config: {
-      credentials: {
-        accessKeyId: process.env.R2_ACCESS_KEY_ID || '',
-        secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || '',
-      },
-      region: 'auto',
-      endpoint: process.env.R2_ENDPOINT,
-      forcePathStyle: true,
-    },
-  }),
+/**
+ * Media in Cloudflare R2 through the R2 binding (no API keys). Files are served by the app at
+ * /api/media/file/..., so Payload's media access rules apply. Locally the binding is wrangler's
+ * simulation (.wrangler/state).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const storagePlugins = (r2Binding: any): Plugin[] => [
+  r2Storage({ bucket: r2Binding, collections: { media: true }, alwaysInsertFields: true }),
 ]

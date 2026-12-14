@@ -15,6 +15,6 @@ export async function GET(req: NextRequest) {
   const payload = await getPayloadClient()
   const result = await runCron(payload)
   // Counts and booking codes only: no guest data in cron logs.
-  payload.logger.info(`cron: expired ${result.expired.length}, failed ${result.failed.length}, inventory +${result.inventoryRowsAdded}, rate limits -${result.rateLimitsPurged}, anonymised ${result.guestsAnonymised}`)
+  payload.logger.info(`cron: expired ${result.expired.length}, failed ${result.failed.length}, orphan holds released ${result.orphanHoldsReleased}, inventory +${result.inventoryRowsAdded}, rate limits -${result.rateLimitsPurged}, anonymised ${result.guestsAnonymised}`)
   return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } })
 }
